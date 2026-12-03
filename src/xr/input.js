@@ -55,13 +55,15 @@ export class Input {
       ctrl.addEventListener('selectstart', () => { if (!slot.source?.hand) p.isDown = true; }); ctrl.addEventListener('selectend', () => { if (!slot.source?.hand) p.isDown = false; });
       ctrl.addEventListener('squeezestart', () => { p.squeeze = true; }); ctrl.addEventListener('squeezeend', () => { p.squeeze = false; });
       // What the pointer looks like: a thin ray, a dot where it lands, and a simple controller body for VR.
-      const rayMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.0012, 0.0012, 1, 6).translate(0, 0.5, 0).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false, toneMapped: false }));
+      const rayMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.0016, 0.0016, 1, 6).translate(0, 0.5, 0).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false, toneMapped: false }));
       const dot = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: 0x2563eb, toneMapped: false }));
       const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.018, 0.09, 6, 12).rotateX(Math.PI / 2.6), new THREE.MeshStandardMaterial({ color: 0x2b303a, roughness: 0.6 }));
       const joints = new THREE.InstancedMesh(new THREE.SphereGeometry(0.008, 10, 8), new THREE.MeshStandardMaterial({ color: 0xe9edf3, roughness: 0.5 }), 25);
       joints.frustumCulled = false; joints.visible = false; dot.visible = false; rayMesh.visible = false; body.visible = false; rayMesh.renderOrder = 30; dot.renderOrder = 31;
       ctrl.add(rayMesh); grip.add(body); scene.add(ctrl, grip, hand, dot, joints);
       Object.assign(slot, { rayMesh, dot, body, joints });
+      // A short buzz in the controller when something is touched or pressed (hands have nothing to buzz).
+      p.pulse = (strength, ms) => { try { slot.source?.gamepad?.hapticActuators?.[0]?.pulse?.(strength, ms); } catch { /* no haptics */ } };
       this.pointers.push(p);
       return slot;
     });
@@ -120,11 +122,11 @@ export class Input {
     }
     if (!p.target) {
       const h = this.hitTest(p), t = h?.target ?? null;
-      if (t !== p.hover) { p.hover?.hover?.(false, p); p.hover = t; t?.hover?.(true, p); }
+      if (t !== p.hover) { p.hover?.hover?.(false, p); p.hover = t; t?.hover?.(true, p); if (t) p.pulse?.(0.12, 12); }
       p.hit = h; if (h) p.mode = h.mode;
       t?.track?.(p, h);
       const press = p.isDown && !p.wasDown;
-      if (press && t) { if (t.down?.(p, h) !== false) p.target = t; }
+      if (press && t) { if (t.down?.(p, h) !== false) { p.target = t; p.pulse?.(0.5, 25); this.onUse?.(t, p); } }
       else if (press && !t) p.empty = true;
       if (!p.isDown) p.empty = false;
     }

@@ -29,52 +29,81 @@ Units are kip, ft and in. E = 29,000 ksi.
 
 1. Put on the headset and open the **Browser**.
 2. Go to **https://hse95.github.io/nodal-xr/** (the address must start with `https`).
-3. Press **Enter**. The first time, the browser asks for permission to start an immersive session and to use your
-   room layout. Allow both.
-4. The model appears on the nearest table. If the headset has not scanned the room, point at a table or the floor
-   and pinch (or pull the trigger) to place it.
+3. Press **Start on my table**. The first time, the browser asks for permission to start an immersive session and
+   to use your room layout. Allow both.
+4. The model appears at once, about 75 cm in front of you. If the headset has scanned the room and there is a table
+   within reach, the model moves onto it. Nothing has to be placed by hand.
+5. Turn your head to the left for the **options** and to the right for a short guide, **How to use it**. Both stay
+   within reach: if you walk away or turn around, they follow after a moment.
+
+![The virtual lab: the options panel on the left, the model on the bench, the guide card on the right](docs/media/headset.png)
+
+*The virtual lab in an emulated headset, seen from a step behind the viewer.*
+
+**Bring model here** (on the options panel, in the hand menu, or the A or X button) puts the model where you are
+looking: on a table or the floor if the headset can see one, otherwise straight in front of you.
 
 To let the app find your table by itself, scan the room once: **Settings → Physical Space → Space Setup** (called
 **Environment Setup** on some software versions). To use your hands, turn on
 **Settings → Movement tracking → Hand and Body Tracking**. Good, even light helps both.
 
-**Virtual lab** on the start page opens the same scenes in a plain virtual room instead of passthrough.
+**Start in the virtual lab** opens the same scenes in a plain virtual room instead of passthrough. The bench is put
+in front of you at a height that suits you, standing or sitting.
+
+### The options panel
+
+The panel is in three numbered parts: **1 · Choose a scene**, **2 ·** the controls of that scene, and **3 · View**
+(Tabletop or Life-size, Bring model here, How to use it, Photo mode, About). Point at any control and the bar at the
+bottom of the panel says what it does.
+
+The **How to use it** card shows the basic moves for what you are holding (hands or controllers) and five things to
+try in the current scene. Handles that can be grabbed pulse until you have grabbed them once.
 
 ### Controls
 
 | | Hands | Touch controllers | Mouse |
 |---|---|---|---|
 | Use a button, tab or slider | Point and pinch, or touch it with a fingertip | Point and pull the trigger | Click |
-| Slide a load, or the section C | Pinch the orange handle and move | Point at the handle, hold the trigger and move | Drag the handle |
-| Change the size of a load | While holding it, pinch with the other hand and pull apart | Thumbstick up or down while holding it | Mouse wheel over the handle, or the slider |
+| Slide a load, or the section C | Pinch the orange ball and move | Point at the ball, hold the trigger and move | Drag the ball |
+| Change the size of a load | While holding it, pinch with the other hand and pull apart | Thumbstick up or down while holding it | Mouse wheel over the ball, or the slider |
 | Move the model | Pinch the dark bar in front of it | Trigger on the dark bar | Drag the dark bar |
+| Bring the model to you | **Bring model here** | A or X, or **Bring model here** | **Bring model here** |
 | Turn or scale the model | Pinch empty space with both hands | Thumbstick left or right, up or down | Drag empty space to look around |
-| Scene menu | Look at your palm | Press Y or B | The panel beside the model |
+| Small menu at your hand | Look at your palm | Press B or Y | (not needed) |
 | Tabletop or life-size | **Life-size** on the panel | same | same |
 
-**Demo** hides the frame counter and hints and sets each scene up for a photo. On a computer it also hides the
-panel; press **D** to leave. The headset's own capture (Meta button + trigger for a photo) records what you see.
+**Photo mode** hides the guide, the hints and the frame counter and sets each scene up for a picture. On a computer
+it also hides the panel; press **D** to leave. The headset's own capture (Meta button + trigger for a photo) records
+what you see.
+
+### Sharpness and speed
+
+The headset picture is drawn at 1.5 times the browser's default size, with no foveation, so lines and text are
+sharp. If a headset cannot hold its frame rate, the app softens the edges of the view step by step (never the
+center). To choose the size yourself, add `?sharp=` to the address, for example `?sharp=1.2` (0.8 to 2).
 
 ### What to check on the headset
 
-Automated tests run the app in an emulated Quest 3 (see below), but they cannot judge how it feels. On a real
-headset, check:
+Automated tests run the app in an emulated Quest 3 (see below), but they cannot judge how it looks and feels. On a
+real headset, check:
 
-- **Placement.** Enter with a scanned room: the model stands on the table, upright, facing you. Walk around it. It
-  should stay put.
-- **Frame rate.** With Demo off, the last line of the panel shows frames per second. It should stay at the
-  headset's refresh rate (72 to 90) while you drag a load.
+- **The model shows at once.** Start on my table: the model is in front of you within a second, and on the table
+  if the room is scanned. Walk around it. It should stay put.
+- **Sharpness.** At arm's length and from one meter, the numbers and the panel text should be easy to read.
+- **Options in reach.** Walk two steps away and turn around. The two cards should follow within a few seconds.
+- **Frame rate.** With Photo mode off, the small line under the options panel shows frames per second. It should
+  stay at the headset's refresh rate (72 to 90) while you drag a load.
 - **Hands and controllers.** Do each row of the controls table once with hands and once with controllers.
-- **Labels.** At arm's length and from one meter the numbers should be easy to read.
 - **Life-size.** In scene 1, choose Portal frame, then Life-size, and walk under the beam.
 
 ## On a computer
 
-Open the same address. Drag the orange handles; drag anywhere else to look around; scroll to zoom.
+Open the same address. Drag the orange ball; drag anywhere else to look around; scroll to zoom.
 
 To try the headset version without a headset, install Meta's **Immersive Web Emulator** extension for Chrome or
-Edge, reload the page, press **Enter**, and use the emulator's controls (a panel on the page, or a tab in the
-browser's developer tools, depending on its version) to move the head, the controllers and the hands.
+Edge, reload the page, press **Start on my table** or **Start in the virtual lab**, and use the emulator's controls
+(a panel on the page, or a tab in the browser's developer tools, depending on its version) to move the head, the
+controllers and the hands.
 
 ## Verification
 
@@ -219,8 +248,8 @@ contacts no other server.
 - Steel shapes are drawn without fillets. Areas and moments of inertia are one to two percent below the published
   values; *J* is a thin-walled estimate and is up to 8 % low for W shapes. The bending demonstration uses the
   geometric axes, also for angles.
-- Developed and tested in emulation. Frame rate, hand tracking and passthrough on a real Quest 3 have to be
-  checked on the device (see the list above).
+- Developed and tested in emulation, with feedback from one session on a real Quest 3 so far. Sharpness, frame
+  rate, hand tracking and passthrough have to be checked on the device after each change (see the list above).
 
 ## Privacy
 

@@ -1,0 +1,26 @@
+# Changelog
+
+## 0.2.0
+
+Changes after the first session on a real Meta Quest 3.
+
+- **The model always shows.** In passthrough the model used to stay hidden until it had been placed, and on a
+  headset with no room scan that could leave nothing on screen. Now it appears at once, 75 cm in front of the
+  viewer, and moves onto a table only if the headset reports one within reach. Nothing has to be placed by hand.
+  **Bring model here** (panel, hand menu, or A / X) puts it where the viewer is looking.
+- **Sharper picture.** The headset picture is drawn at 1.5 times the default size with no foveation (it was the
+  default size with maximum foveation). Text on labels and panels is drawn at a higher resolution, and both are
+  physically larger. `?sharp=` in the address sets the size by hand.
+- **Options always in reach.** The options panel and the guide stay beside the viewer, left and right of the model,
+  and follow if the viewer walks away or turns around.
+- **Clearer menu.** Three numbered parts (scene, scene controls, view), full scene names, and a bar at the bottom
+  that says what the control under the pointer does.
+- **First-time help.** A "How to use it" card with the basic moves for hands or controllers and five things to try
+  in each scene; handles pulse until they have been grabbed once; a short message says where things are; controllers
+  buzz lightly on hover and press.
+- **Virtual lab.** The bench is placed in front of the viewer, at a height that suits them.
+- "Demo" is now called "Photo mode". The start page has two plain buttons: Start on my table, Start in the virtual lab.
+
+## 0.1.0
+
+First version: four scenes, passthrough and virtual lab, hands and controllers, verification against hand calculations.

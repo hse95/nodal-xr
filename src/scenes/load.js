@@ -28,7 +28,9 @@ export function loadCase(st, load) {
 }
 
 export default {
-  id: 'load', short: 'Load', title: 'Load and deflection', hint: 'Grab the orange handle and slide the load',
+  id: 'load', menu: 'Load & deflection', title: 'Load and deflection', hint: 'grab the orange ball and slide the load',
+  about: 'Load and deflection: slide a point load along a beam or a frame and watch the deflection, shear, moment and reactions.',
+  steps: ['Grab the orange ball and slide the load', 'Watch the shear and moment ribbons follow', 'Make the load larger or smaller', 'Switch to the portal frame and push a column', 'Choose Life-size and walk under the frame'],
   create(ctx) {
     const S = { kind: 'beam', exaggeration: 40, show: { deflected: true, shear: true, moment: true, reactions: true }, load: null, result: null, dirty: true };
     let st, views, sup, handle, maxM, maxD, tags = [];
@@ -66,14 +68,14 @@ export default {
     build();
     Object.assign(api, {
       controls(panel) {
-        panel.tabs(Object.entries(STRUCTURES).map(([value, s]) => ({ value, label: s.label })), () => S.kind, v => { if (v !== S.kind) { S.kind = v; build(); ctx.refit(); } }, { h: 54 });
-        panel.text(() => st.note, { size: 24, color: C.muted, h: 36 });
-        panel.slider('Load $P$', () => S.load.P, v => { S.load.P = v; S.dirty = true; }, { min: 1, max: st.Pmax, step: 0.5, format: v => `${fmt(v)} kip` });
-        panel.slider('Deflection shown', () => S.exaggeration, v => { S.exaggeration = v; S.dirty = true; }, { min: 1, max: 150, step: 1, format: v => `×${v.toFixed(0)}` });
+        panel.tabs(Object.entries(STRUCTURES).map(([value, s]) => ({ value, label: s.label })), () => S.kind, v => { if (v !== S.kind) { S.kind = v; build(); ctx.refit(); } }, { h: 54 }).tip(h => (h?.i ? 'A portal frame with fixed bases. The load can go on the beam or on either column.' : 'A simply supported beam, 24 ft long.'));
+        panel.text(() => st.note, { size: 22, color: C.muted, h: 32 });
+        panel.slider('Load $P$', () => S.load.P, v => { S.load.P = v; S.dirty = true; }, { min: 1, max: st.Pmax, step: 0.5, format: v => `${fmt(v)} kip` }).tip('How large the point load is. You can also hold the orange ball and push the thumbstick, or pull with your other hand.');
+        panel.slider('Deflection shown', () => S.exaggeration, v => { S.exaggeration = v; S.dirty = true; }, { min: 1, max: 150, step: 1, format: v => `×${v.toFixed(0)}` }).tip('Real deflections are too small to see. This multiplies them in the picture only; the numbers stay real.');
         const chip = (key, label, color) => ({ label, color: css(color), get: () => S.show[key], set: v => { S.show[key] = v; S.dirty = true; } });
-        panel.toggles([chip('deflected', 'Deflection', C.deflected), chip('shear', 'Shear', C.shear)]);
-        panel.toggles([chip('moment', 'Moment', C.moment), chip('reactions', 'Reactions', C.reaction)]);
-        panel.text(() => 'Diagrams are drawn on the compression side', { size: 22, color: C.muted, h: 32 }).when(() => !ctx.state.demo);
+        const what = ['Show or hide the deflected shape.', 'Show or hide the shear diagram (teal).', 'Show or hide the moment diagram (pink), drawn on the compression side.', 'Show or hide the reactions at the supports (purple).'];
+        panel.toggles([chip('deflected', 'Deflection', C.deflected), chip('shear', 'Shear', C.shear)]).tip(h => what[h?.i ?? 0]);
+        panel.toggles([chip('moment', 'Moment', C.moment), chip('reactions', 'Reactions', C.reaction)]).tip(h => what[2 + (h?.i ?? 0)]);
       },
       update() { if (S.dirty) { S.dirty = false; solve(); } },
       resized() { S.dirty = true; },

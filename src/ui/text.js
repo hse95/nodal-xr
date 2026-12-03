@@ -66,7 +66,8 @@ export function drawRich(ctx, text, x, y, size, { weight = 500, color = C.ink, a
 export function roundRect(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
 
 // ---- labels ----
-const PX = 44;                       // text size on the canvas
+const PX = 44;                       // text size in layout units
+const SS = 2;                        // canvas pixels per layout unit: labels are drawn at twice their layout size so they stay sharp in a headset
 const labels = new Set();
 /**
  * A card with one or two lines of rich text that faces the viewer and keeps a readable size.
@@ -75,7 +76,7 @@ const labels = new Set();
 export class Label extends THREE.Mesh {
   constructor({ accent = null, size = 1, plain = false, anchor = 'center', weight = 500, table = false } = {}) {
     const canvas = document.createElement('canvas'), tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 16; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter;
     super(Label.geo ??= new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false }));
     Object.assign(this, { canvas, tex, accent, k: size, plain, table, anchorSide: anchor, weight, textValue: null, world: new THREE.Vector3(), host: null, local: new THREE.Vector3(), offset: new THREE.Vector2() });
     this.renderOrder = 20; this.frustumCulled = false;
@@ -104,10 +105,10 @@ export class Label extends THREE.Mesh {
    * value that changes while something is dragged does not make the graphics card allocate a new texture every frame.
    */
   fit(w, h) {
-    const c = this.canvas, cw = Math.ceil(w / 128) * 128, ch = Math.ceil(h / 32) * 32;
-    if (c.width < w || c.height < h || c.width > cw + 256 || c.height > ch + 64) { this.tex.dispose(); c.width = cw; c.height = ch; }
-    const ctx = c.getContext('2d'); ctx.clearRect(0, 0, c.width, c.height);
-    this.tex.repeat.set(w / c.width, h / c.height); this.tex.offset.set(0, 1 - h / c.height);
+    const pw = Math.ceil(w * SS), ph = Math.ceil(h * SS), c = this.canvas, cw = Math.ceil(pw / 128) * 128, ch = Math.ceil(ph / 32) * 32;
+    if (c.width < pw || c.height < ph || c.width > cw + 256 || c.height > ch + 64) { this.tex.dispose(); c.width = cw; c.height = ch; }
+    const ctx = c.getContext('2d'); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, c.width, c.height); ctx.setTransform(SS, 0, 0, SS, 0, 0);
+    this.tex.repeat.set(pw / c.width, ph / c.height); this.tex.offset.set(0, 1 - ph / c.height);
     return ctx;
   }
   /** A card with a title line and rows of cells separated by tabs, set in columns. */

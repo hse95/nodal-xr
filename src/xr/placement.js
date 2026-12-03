@@ -18,6 +18,8 @@ export class Placement {
     this.supported = { planes: has('plane-detection'), hitTest: has('hit-test') && !!session.requestHitTestSource, anchors: has('anchors') };
     const addSource = src => { if (!this.supported.hitTest || this.hitSources.has(src) || !src.targetRaySpace) return; this.hitSources.set(src, null); session.requestHitTestSource({ space: src.targetRaySpace })?.then(h => this.hitSources.set(src, h)).catch(() => this.hitSources.delete(src)); };
     session.inputSources?.forEach?.(addSource);
+    // Where the viewer is looking, against real surfaces (works without a room scan on headsets with depth sensing).
+    this.gaze = null; if (this.supported.hitTest) session.requestReferenceSpace('viewer').then(v => session.requestHitTestSource({ space: v })).then(h => { this.gaze = h; }).catch(() => {});
     session.addEventListener('inputsourceschange', e => { e.added?.forEach(addSource); e.removed?.forEach(s => { this.hitSources.get(s)?.cancel?.(); this.hitSources.delete(s); }); });
     session.addEventListener('end', () => { this.session = null; this.anchor = null; this.hitSources.clear(); this.planes = []; });
   }
@@ -72,6 +74,11 @@ export class Placement {
       if (on && (!best || t < best.t)) best = { t, point: pt, normal: p.normal.clone() };
     }
     return best;
+  }
+  /** The real surface the viewer is looking at: { point, normal } or null. Tries the hit-test first, then the scanned planes. */
+  look(frame, ref, head, forward) {
+    if (this.gaze) { try { const res = frame.getHitTestResults(this.gaze); if (res.length) { const pose = res[0].getPose(ref); if (pose) { m.fromArray(pose.transform.matrix); return { point: new THREE.Vector3().setFromMatrixPosition(m), normal: new THREE.Vector3(0, 1, 0).transformDirection(m) }; } } } catch { /* source gone */ } }
+    return this.cast(frame, ref, { source: null, p: { ray: new THREE.Ray(head.clone(), forward.clone().normalize()) } });
   }
   /** Fix a pose to the room. The stage then follows the anchor every frame (see follow). */
   async pin(frame, ref, position, quaternion) {

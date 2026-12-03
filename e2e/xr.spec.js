@@ -9,7 +9,11 @@ const stand = page => page.evaluate(() => { const d = window.xrDevice, h = -0.45
 async function start(page, { room = 'office_small', kind = 'ar', query = '' } = {}) {
   const errors = []; page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   await installHeadset(page, { room }); await page.goto('/' + query); await page.waitForFunction(() => window.nodalxr?.ready);
-  await stand(page); await enterXR(page, kind);
+  await stand(page);
+  // Note what the app asks the headset for when it sets up its picture (the emulator itself draws at the size of the window).
+  await page.evaluate(() => { window.layerAsked = null; window.XRWebGLLayer = new Proxy(window.XRWebGLLayer, { construct(T, args) { window.layerAsked = { ...(args[2] ?? {}) }; return new T(...args); } }); });
+  await page.evaluate(() => { window.hiddenChecks = 0; window.hiddenSeen = 0; setInterval(() => { const a = window.nodalxr; if (a.state.mode === 'desktop') return; window.hiddenChecks++; if (!a.stage.visible || !a.panel.mesh.visible) window.hiddenSeen++; }, 4); });
+  await enterXR(page, kind);
   // Helpers that live in the page: point a controller's ray at a world point, and bring a hand's pinch point to one.
   await page.evaluate(() => {
     const a = window.nodalxr, T = a.THREE, next = n => new Promise(res => { let i = 0; const s = a.renderer.xr.getSession(), f = () => (++i >= n ? res() : s.requestAnimationFrame(f)); s.requestAnimationFrame(f); });
@@ -86,15 +90,74 @@ test('hands: pinching the handle and moving the hand slides the load', async ({ 
   expect(errors).toEqual([]);
 });
 
-test('no room scan: the model follows the pointer and is placed with the trigger; Move starts placing again', async ({ page }) => {
+/** Where the head is, where it looks (flat), and where the model and the two cards are. */
+const layout = page => page.evaluate(() => {
+  const a = window.nodalxr, T = a.THREE, cam = a.renderer.xr.getCamera(), head = cam.getWorldPosition(new T.Vector3()), gaze = cam.getWorldDirection(new T.Vector3()).setY(0).normalize();
+  const rel = p => { const d = p.clone().sub(head); return { dist: Math.hypot(d.x, d.z), ahead: d.clone().setY(0).normalize().dot(gaze), left: d.x * gaze.z - d.z * gaze.x, y: p.y, drop: head.y - p.y }; };
+  return { stage: rel(a.stage.position), panel: rel(a.panel.mesh.position), tips: rel(a.tips.mesh.position), visible: [a.stage.visible, a.panel.mesh.visible, a.tips.mesh.visible], headY: head.y };
+});
+
+test('no room scan: the model is shown at once in front of the viewer, with the options and the guide within reach', async ({ page }) => {
   const errors = await start(page, { room: null });
-  await page.waitForTimeout(2200); await frames(page, 10);
-  let s = await state(page); expect(s.placing).toBe(true);
-  expect(await page.evaluate(() => window.nodalxr.labels().some(t => /pinch or pull the trigger/i.test(t)))).toBe(true);
-  await page.evaluate(async () => { const c = window.xrDevice.controllers.right; c.updateButtonValue('trigger', 1); await window.next(4); c.updateButtonValue('trigger', 0); await window.next(4); });
-  s = await state(page); expect(s.placing).toBe(false); expect(s.placedOn).toBe('air'); expect(s.stage[1]).toBeGreaterThan(0.3);
-  await page.evaluate(async () => { window.nodalxr.panel.items.find(i => i.kind === 'buttons').list.find(b => b.label === 'Move').onClick(); await window.next(4); });
-  expect((await state(page)).placing).toBe(true);
+  // From the first frame: never hidden, never waiting for a pinch or a trigger.
+  await frames(page, 6);
+  expect((await layout(page)).visible).toEqual([true, true, true]);
+  await page.waitForFunction(() => !window.nodalxr.state.placing, null, { timeout: 8000 }); await frames(page, 30);
+  const s = await state(page); expect(s.placedOn).toBe('air');
+  let l = await layout(page);
+  expect(l.stage.dist).toBeGreaterThan(0.6); expect(l.stage.dist).toBeLessThan(0.9); expect(l.stage.ahead).toBeGreaterThan(0.95);     // 0.75 m straight ahead
+  expect(l.stage.drop).toBeGreaterThan(0.4); expect(l.stage.drop).toBeLessThan(0.7);                                                   // at about table height for this viewer
+  for (const card of [l.panel, l.tips]) { expect(card.dist).toBeLessThan(0.85); expect(card.ahead).toBeGreaterThan(0.5); expect(card.drop).toBeLessThan(0.45); }
+  expect(l.panel.left).toBeGreaterThan(0.3); expect(l.tips.left).toBeLessThan(-0.3);                                                   // options on the left, guide on the right
+  expect(await page.evaluate(() => window.nodalxr.labels().some(t => /in front of you/i.test(t) && /options are on your left/i.test(t)))).toBe(true);
+  expect(await page.evaluate(() => [window.hiddenChecks > 5, window.hiddenSeen])).toEqual([true, 0]);
+
+  // Turn around and walk off: the cards come along, and "Bring model here" brings the model.
+  await page.evaluate(async () => { const d = window.xrDevice; d.position.set(1.6, 1.5, 1.2); d.quaternion.set(0, Math.sin(Math.PI / 2), 0, Math.cos(Math.PI / 2)); await window.next(60); });
+  await page.waitForTimeout(1500); await frames(page, 60);
+  l = await layout(page);
+  expect(l.panel.dist).toBeLessThan(0.9); expect(l.panel.ahead).toBeGreaterThan(0.4); expect(l.stage.dist).toBeGreaterThan(1.5);
+  await page.evaluate(async () => { window.nodalxr.panel.items.find(i => i.kind === 'buttons' && i.list.some(b => b.label === 'Bring model here')).list[0].onClick(); await window.next(40); });
+  l = await layout(page);
+  expect(l.stage.dist).toBeLessThan(0.9); expect(l.stage.ahead).toBeGreaterThan(0.95); expect(l.visible).toEqual([true, true, true]);
+  expect(errors).toEqual([]);
+});
+
+test('first-time help: every control says what it does, and the guide matches what is in the hands', async ({ page }) => {
+  const errors = await start(page);
+  await page.waitForFunction(() => !window.nodalxr.state.placing); await frames(page, 30);
+  // Every control on the options panel has a sentence of explanation, in every scene.
+  const missing = await page.evaluate(async () => {
+    const a = window.nodalxr, out = [];
+    for (const id of ['load', 'influence', 'indeterminate', 'shapes']) { a.setScene(id); await window.next(3); for (const it of a.panel.items) if (['tabs', 'slider', 'toggle', 'chips', 'button', 'buttons'].includes(it.kind) && !it.tip) out.push(id + ': ' + (it.label ?? it.kind)); }
+    a.setScene('load'); await window.next(3); return out;
+  });
+  expect(missing).toEqual([]);
+  // Pointing a controller at a control puts its explanation in the bar at the bottom of the panel.
+  const hot = await page.evaluate(async () => {
+    const a = window.nodalxr, spot = a.panelSpot(a.panel, i => i.kind === 'slider' && /Load/.test(i.label), 0.3);
+    await window.aim('right', spot.toArray()); await window.next(4);
+    const h = a.panel.hot; return h ? { kind: h.it.kind, tip: typeof h.it.tip === 'function' ? h.it.tip(h) : h.it.tip, bar: !!a.panel.hintRect } : null;
+  });
+  expect(hot.kind).toBe('slider'); expect(hot.tip).toMatch(/point load/i); expect(hot.bar).toBe(true);
+  // The guide card: controllers first, then hands.
+  const guide = () => page.evaluate(() => { const t = window.nodalxr.tips; return { kind: t.kind, visible: t.mesh.visible, text: t.items.filter(i => i.kind === 'text').map(i => i.get()).join('\n') }; });
+  let g = await guide(); expect(g.visible).toBe(true); expect(g.kind).toBe('controller'); expect(g.text).toMatch(/pull the trigger/); expect(g.text).toMatch(/Grab the orange ball and slide the load/);
+  await page.evaluate(async () => { window.xrDevice.primaryInputMode = 'hand'; await window.next(40); });
+  g = await guide(); expect(g.kind).toBe('hand'); expect(g.text).toMatch(/touch thumb and index finger together/);
+  // "Got it" hides the guide; the button on the panel brings it back.
+  await page.evaluate(async () => { const a = window.nodalxr; a.tips.items.find(i => i.kind === 'button').onClick(); await window.next(3); });
+  expect((await guide()).visible).toBe(false);
+  await page.evaluate(async () => { const a = window.nodalxr; a.panel.items.find(i => i.kind === 'buttons' && i.list.some(b => b.label === 'How to use it')).list[1].onClick(); await window.next(3); });
+  expect((await guide()).visible).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('the headset picture is asked for at 1.5 times the default size, antialiased, with no foveation', async ({ page }) => {
+  const errors = await start(page, { room: null, kind: 'vr' });
+  await frames(page, 10);
+  const r = await page.evaluate(() => ({ fov: window.nodalxr.renderer.xr.getFoveation() ?? 0, asked: window.layerAsked }));
+  expect(r.fov).toBe(0); expect(r.asked.framebufferScaleFactor).toBe(1.5); expect(r.asked.antialias).toBe(true);
   expect(errors).toEqual([]);
 });
 
@@ -111,12 +174,15 @@ test('life-size in passthrough puts the frame on the floor at true scale', async
 test('virtual lab: the same scenes on a virtual table, with the controller menu button', async ({ page }) => {
   const errors = await start(page, { room: null, kind: 'vr', query: '?scene=shapes' });
   await frames(page, 10);
-  const s = await state(page); expect(s.mode).toBe('vr'); expect(s.stage[1]).toBeCloseTo(0.74, 5);
+  const s = await state(page); expect(s.mode).toBe('vr');
+  // The bench is laid out around the viewer: 0.75 m ahead, and at a height that suits someone whose eyes are at 1.45 m.
+  const l = await layout(page); expect(s.stage[1]).toBeCloseTo(1.45 - 0.62, 1); expect(l.stage.dist).toBeCloseTo(0.75, 1); expect(l.stage.ahead).toBeGreaterThan(0.99);
+  expect(l.panel.dist).toBeLessThan(0.85); expect(l.panel.left).toBeGreaterThan(0.3);
   expect(await page.evaluate(() => window.nodalxr.scene.background != null)).toBe(true);
   // Y / B on a controller shows the small menu above it; picking a scene there switches scenes.
   await page.evaluate(async () => { const c = window.xrDevice.controllers.left; c.updateButtonValue('y-button', 1); await window.next(3); c.updateButtonValue('y-button', 0); await window.next(3); });
   expect(await page.evaluate(() => window.nodalxr.wrist.mesh.visible)).toBe(true);
-  await page.evaluate(async () => { window.nodalxr.wrist.items[0].set('influence'); await window.next(6); });
+  await page.evaluate(async () => { window.nodalxr.wrist.items.find(i => i.kind === 'tabs').set('influence'); await window.next(6); });
   expect(await page.evaluate(() => window.nodalxr.state.scene)).toBe('influence');
   expect(errors).toEqual([]);
 });

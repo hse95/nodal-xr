@@ -22,14 +22,16 @@ export function describe(types) {
 }
 
 export default {
-  id: 'indeterminate', short: 'Indeterminate', title: 'Indeterminate beam', hint: 'Tap a support to change it',
+  id: 'indeterminate', menu: 'Indeterminate beam', title: 'Indeterminate beam', hint: 'tap under the beam to add or change supports',
+  about: 'Indeterminate beam: add, remove or change supports and see the degree of indeterminacy and how deflection and moments redistribute.',
+  steps: ['Tap a green ring to add a roller there', 'Tap a support again: roller, pin, fixed, none', 'Read the degree of indeterminacy at the top', 'The gray lines are the previous arrangement', 'Slide the point load and change the loads'],
   create(ctx) {
     const S = { types: ['pin', null, null, null, 'roller'], prev: null, w: 2, P: 10, px: 11, exaggeration: 20, show: { deflected: true, shear: false, moment: true, reactions: true, ghost: true }, dirty: true };
     const api = { bounds: { w: L + 9, h: 26, d: 3 }, state: S };
     const Y0 = -17.6; ctx.root.position.set(-(L - 3) / 2, -Y0, 0); api.bounds = { w: L + 14, h: 12.6 - Y0, d: 3 };
     const view = new MemberView(ctx.root, { a: { x: 0, y: 0 }, b: { x: L, y: 0 }, lanes: { V: { offset: 7.4, scale: 0.06, side: -1 }, M: { offset: 13.4, scale: 0.019, side: -1 } } });
     const udl = new UdlArrows(0, L, 0.8); ctx.root.add(udl);
-    const handle = new LoadHandle(ctx, { path: [{ a: view.a, b: view.b, n: view.n, half: 0.75 }], length: 4.6, onMove: (i, s) => { S.px = Math.round(s * L * 4) / 4; S.dirty = true; }, onAmount: (steps, ratio) => { S.P = Math.min(30, Math.max(0, Math.round((S.P * ratio + steps) * 2) / 2)); S.dirty = true; ctx.changed(); } });
+    const handle = new LoadHandle(ctx, { path: [{ a: view.a, b: view.b, n: view.n, half: 0.75 }], length: 4.6, hint: '', onMove: (i, s) => { S.px = Math.round(s * L * 4) / 4; S.dirty = true; }, onAmount: (steps, ratio) => { S.P = Math.min(30, Math.max(0, Math.round((S.P * ratio + steps) * 2) / 2)); S.dirty = true; ctx.changed(); } });
     const head = ctx.label({ size: 1.2, accent: C.accent, anchor: 'left' }), maxM = ctx.label({ accent: C.moment }), maxD = ctx.label({ accent: C.deflected }), wLabel = ctx.label({ plain: true, size: 0.85, anchor: 'left' });
     const ghostTag = ctx.label({ plain: true, size: 0.8, anchor: 'left' }); ghostTag.set('previous').visible = false;
     const tags = [['V', 'Shear $V$'], ['M', 'Moment $M$']].map(([key, text]) => { const l = ctx.label({ plain: true, anchor: 'right', size: 0.85 }), p = view.ribbonPoint(key, 0, 0); l.set(text).at(ctx.root, p.x - 0.5, p.y, 0); return { l, key }; });
@@ -40,10 +42,13 @@ export default {
       const ring = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.07, 8, 36), flat(C.support, { transparent: true, opacity: 0.55 })); ring.position.set(x, -1.75, 0);
       const plus = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.1), flat(C.support, { transparent: true, opacity: 0.7 })), plus2 = plus.clone(); plus2.rotation.z = Math.PI / 2; ring.add(plus, plus2);
       ctx.root.add(pad, ring);
-      ctx.target({ object: pad, priority: 1, nearRadius: 0.05, grab: () => ring.getWorldPosition(new THREE.Vector3()), hover(on) { ring.scale.setScalar(on ? 1.25 : 1); pad.userData.hot = on; }, down() { cycle(i); return true; } });
+      ctx.target({ object: pad, priority: 1, nearRadius: 0.05, name: 'support', grab: () => ring.getWorldPosition(new THREE.Vector3()), hover(on) { ring.scale.setScalar(on ? 1.25 : 1); pad.userData.hot = on; }, down() { cycle(i); return true; } });
       return { pad, ring };
     });
+    const tapHint = ctx.label({ plain: true, size: 0.85, anchor: 'right' }); tapHint.set('tap a ring\nto add a support').at(ctx.root, -1.4, 0.2, 0); tapHint.visible = !ctx.state.demo;
+    let tapped = false; ctx.onFrame(t => { if (tapped) return; const k = ctx.state.demo ? 1 : 1 + 0.14 * (0.5 + 0.5 * Math.sin(t * 4.5)); for (const q of pads) if (!q.pad.userData.hot) q.ring.scale.setScalar(k); });
     function cycle(i) {
+      tapHint.visible = false; if (!tapped) { tapped = true; pads.forEach(q => q.ring.scale.setScalar(1)); }
       const order = ORDER(i === 0 || i === SLOTS.length - 1), next = order[(order.indexOf(S.types[i]) + 1) % order.length];
       S.prev = [...S.types]; S.types = S.types.map((t, k) => (k === i ? next : t)); rebuildSupports(); S.dirty = true; ctx.changed();
     }
@@ -79,15 +84,16 @@ export default {
     rebuildSupports();
     Object.assign(api, {
       controls(panel) {
-        panel.text(() => S.info?.text ?? '', { size: 30, h: 44 });
-        panel.text(() => (S.info?.stable ? `Reactions $r$ = ${S.info.reactions}, equations = 3` : 'Tap a ring under the beam to add a support'), { size: 24, color: C.muted, h: 36 });
-        panel.slider('Uniform load $w$', () => S.w, v => { S.w = v; S.dirty = true; }, { min: 0, max: 4, step: 0.25, format: v => `${fmt(v)} kip/ft` });
-        panel.slider('Point load $P$', () => S.P, v => { S.P = v; S.dirty = true; }, { min: 0, max: 30, step: 0.5, format: v => `${fmt(v)} kip` });
-        panel.slider('Deflection shown', () => S.exaggeration, v => { S.exaggeration = v; S.dirty = true; }, { min: 1, max: 150, step: 1, format: v => `×${v.toFixed(0)}` });
+        panel.text(() => S.info?.text ?? '', { size: 28, h: 40 });
+        panel.text(() => (S.info?.stable ? `Reactions $r$ = ${S.info.reactions}, equations = 3` : 'Tap a ring under the beam to add a support'), { size: 22, color: C.muted, h: 32 });
+        panel.slider('Uniform load $w$', () => S.w, v => { S.w = v; S.dirty = true; }, { min: 0, max: 4, step: 0.25, format: v => `${fmt(v)} kip/ft` }).tip('The load spread along the whole beam.');
+        panel.slider('Point load $P$', () => S.P, v => { S.P = v; S.dirty = true; }, { min: 0, max: 30, step: 0.5, format: v => `${fmt(v)} kip` }).tip('The single load. Grab its orange ball to slide it along the beam.');
+        panel.slider('Deflection shown', () => S.exaggeration, v => { S.exaggeration = v; S.dirty = true; }, { min: 1, max: 150, step: 1, format: v => `×${v.toFixed(0)}` }).tip('Multiplies the deflection in the picture only; the numbers stay real.');
         const chip = (key, label, color) => ({ label, color: css(color), get: () => S.show[key], set: v => { S.show[key] = v; S.dirty = true; } });
-        panel.toggles([chip('shear', 'Shear', C.shear), chip('moment', 'Moment', C.moment)]);
-        panel.toggles([chip('reactions', 'Reactions', C.reaction), chip('ghost', 'Previous', C.ghost)]);
-        panel.button('Reset supports', () => { S.prev = [...S.types]; S.types = ['pin', null, null, null, 'roller']; rebuildSupports(); S.dirty = true; });
+        const what = ['Show or hide the shear diagram (teal).', 'Show or hide the moment diagram (pink).', 'Show or hide the reactions (purple).', 'Show or hide the previous arrangement as gray lines, for comparison.'];
+        panel.toggles([chip('shear', 'Shear', C.shear), chip('moment', 'Moment', C.moment)]).tip(h => what[h?.i ?? 0]);
+        panel.toggles([chip('reactions', 'Reactions', C.reaction), chip('ghost', 'Previous', C.ghost)]).tip(h => what[2 + (h?.i ?? 0)]);
+        panel.button('Reset supports', () => { S.prev = [...S.types]; S.types = ['pin', null, null, null, 'roller']; rebuildSupports(); S.dirty = true; }).tip('Back to a pin at the left end and a roller at the right end.');
       },
       update() { if (S.dirty) { S.dirty = false; solve(); ctx.changed(); } },
       demo() { S.prev = ['pin', null, null, null, 'roller']; S.types = ['fixed', null, 'roller', null, 'roller']; S.w = 2; S.P = 10; S.px = 22.5; S.exaggeration = 20; S.show = { deflected: true, shear: false, moment: true, reactions: true, ghost: true }; rebuildSupports(); S.dirty = true; },

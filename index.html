@@ -11,11 +11,13 @@
 <style>
   html, body { margin: 0; height: 100%; background: #f4f3ef; color: #161a21; font: 16px/1.4 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; }
   canvas { display: block; width: 100vw; height: 100vh; touch-action: none; outline: none; }
-  #bar { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; padding: 10px; background: rgba(255,255,255,.94); border: 1px solid rgba(22,26,33,.12); border-radius: 18px; box-shadow: 0 10px 30px rgba(22,26,33,.12); }
-  #bar button { font: 600 16px/1 inherit; font-family: inherit; padding: 14px 22px; border-radius: 12px; border: 0; background: #f1f2f4; color: #161a21; cursor: pointer; }
+  #bar { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; align-items: stretch; padding: 12px; max-width: min(92vw, 760px); background: rgba(255,255,255,.95); border: 1px solid rgba(22,26,33,.12); border-radius: 20px; box-shadow: 0 10px 30px rgba(22,26,33,.12); }
+  #bar button { font: 600 18px/1.2 inherit; font-family: inherit; padding: 14px 24px; border-radius: 14px; border: 0; background: #f1f2f4; color: #161a21; cursor: pointer; text-align: left; }
+  #bar button small { display: block; font-weight: 400; font-size: 13px; opacity: .8; margin-top: 3px; }
   #bar button.primary { background: #2563eb; color: #fff; }
   #bar button:hover { filter: brightness(.96); }
-  #bar span { padding: 0 10px; color: #626a76; font-size: 14px; max-width: 320px; }
+  #bar span { flex-basis: 100%; text-align: center; padding: 2px 10px; color: #626a76; font-size: 14px; }
+  #bar.plain span { flex-basis: auto; max-width: 420px; }
   #brand { position: fixed; left: 22px; top: 18px; font-weight: 600; font-size: 18px; letter-spacing: -.01em; }
   #brand small { display: block; font-weight: 400; font-size: 13px; color: #626a76; }
   .demo #bar, .demo #brand, .xr #bar, .xr #brand { display: none; }
@@ -27,7 +29,7 @@
 </head>
 <body>
 <div id="brand">Nodal XR<small>Structural behavior you can see and handle</small></div>
-<div id="bar"><span id="hint">Drag the orange handle. Drag elsewhere to look around.</span></div>
+<div id="bar" class="plain"><span id="hint">Drag the orange ball to move the load. Drag elsewhere to look around.</span></div>
 <div id="demo-chip">Demo mode · press D to leave</div>
 <div id="fail"><p>This browser cannot show 3D graphics (WebGL is not available).</p></div>
 <script type="module" src="src/app.js"></script>

@@ -23,7 +23,9 @@ export function midspanStiffness(I) {
 }
 
 export default {
-  id: 'shapes', short: 'Steel shapes', title: 'Steel shapes', hint: 'Tap a shape on the shelf, then grab it',
+  id: 'shapes', menu: 'Steel shapes', title: 'Steel shapes', hint: 'tap a shape on the shelf, then grab the large piece',
+  about: 'Steel shapes: pick a W, WT, C, L or HSS shape, turn it, slice it, read its section properties, and bend a beam about each axis.',
+  steps: ['Tap a shape on the shelf', 'Grab the large piece and turn it', 'Move the Slice slider to cut it', 'Pull the orange ball down to bend the beam', 'Switch to the weak axis and pull again'],
   create(ctx) {
     const S = { pick: 3, cut: 0.4, marks: true, axis: 'strong', pull: 0.45, dirty: true };
     const api = { bounds: { w: 16.4, h: 10.6, d: 3.2, life: 1 }, state: S };
@@ -85,7 +87,7 @@ export default {
     const q0 = new THREE.Quaternion(), p0 = new THREE.Quaternion(), start = new THREE.Vector3(), startPos = new THREE.Vector3(), last = new THREE.Vector2();
     const hit = new THREE.Mesh(new THREE.SphereGeometry(1.7, 12, 8), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })); bench.add(hit);
     ctx.target({
-      object: hit, priority: 2, nearRadius: 0.12, cursor: 'grab', grab: () => bench.getWorldPosition(new THREE.Vector3()),
+      object: hit, priority: 2, nearRadius: 0.12, cursor: 'grab', name: 'piece', grab: () => bench.getWorldPosition(new THREE.Vector3()),
       down(p) { q0.copy(piece.quaternion); p0.copy(p.quat).invert(); start.copy(p.mode === 'near' ? p.nearPoint : p.ray.origin); startPos.copy(piece.position); last.set(ctx.input.mouseNdc.x, ctx.input.mouseNdc.y); return true; },
       move(p) {
         if (p.kind === 'mouse') { const n = ctx.input.mouseNdc, dx = n.x - last.x, dy = n.y - last.y; last.copy(n); const cam = ctx.app.camera, qy = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion), dx * 3.2), qx = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion), -dy * 3.2), inv = bench.getWorldQuaternion(new THREE.Quaternion()).invert(), wq = bench.getWorldQuaternion(new THREE.Quaternion()); piece.quaternion.premultiply(inv.clone().multiply(qy).multiply(qx).multiply(wq)); }
@@ -105,6 +107,7 @@ export default {
     let beamSolid = null, beamHole = null, kStrong = 1, kWeak = 1, half = 0.5;
     const handle = knob(0.3, C.load); beamG.add(handle);
     const pullLabel = ctx.label({ accent: C.load, anchor: 'left' });
+    let pulled = false; ctx.onFrame(t => { handle.userData.ring.scale.setScalar(pulled || ctx.state.demo ? 1 : 1 + 0.16 * (0.5 + 0.5 * Math.sin(t * 4.5))); });
     [0, SPAN].forEach((x, i) => { const g = supportSymbol(i ? 'roller' : 'pin', 0.7, 1.1); g.userData.x = x; beamG.add(g); g.name = 'sup' + i; });
     function profileOf(pts, weak) { return pts.map(([x, y]) => (weak ? [(y - props.cy) * IN, -(x - props.cx) * IN] : [(x - props.cx) * IN, (y - props.cy) * IN])); }
     function buildBeam() {
@@ -131,7 +134,7 @@ export default {
     ctx.target({
       object: handle, priority: 5, nearRadius: 0.07, cursor: 'grab', grab: () => handle.getWorldPosition(new THREE.Vector3()),
       hover(on) { handle.scale.setScalar(on ? 1.2 : 1); },
-      down(p) { const n = new THREE.Vector3(0, 0, 1).transformDirection(beamG.matrixWorld); dragPlane.setFromNormalAndCoplanarPoint(n, handle.getWorldPosition(new THREE.Vector3())); S.grabY = null; return true; },
+      down(p) { pulled = true; const n = new THREE.Vector3(0, 0, 1).transformDirection(beamG.matrixWorld); dragPlane.setFromNormalAndCoplanarPoint(n, handle.getWorldPosition(new THREE.Vector3())); S.grabY = null; return true; },
       move(p) { const at = p.onPlane(dragPlane); if (!at) return; const y = beamG.worldToLocal(at.clone()).y; S.grabY ??= y + S.pull * IN * VIS; S.pull = THREE.MathUtils.clamp(Math.round((S.grabY - y) / (IN * VIS) * 40) / 40, 0, 1.5); p.dragPoint = at; S.dirty = true; },
       up(p) { p.dragPoint = null; },
     });
@@ -144,15 +147,13 @@ export default {
     pieces[S.pick].material = steelHot; buildPiece();
     Object.assign(api, {
       controls(panel) {
-        panel.text(() => shape.name, { size: 34, h: 48 });
-        panel.text(() => `$A$ = ${sig(props.A)} in²   $I_x$ = ${sig(props.Ix)} in⁴   $I_y$ = ${sig(props.Iy)} in⁴`, { size: 24, h: 38, color: C.muted });
-        panel.slider('Slice', () => S.cut, v => { S.cut = v; setCut(); }, { min: 0, max: 1, step: 0.01, format: v => `${Math.round(v * 100)} %` });
-        panel.toggle('Centroid, axes, shear center', () => S.marks, v => { S.marks = v; setCut(); });
-        panel.buttons([{ label: 'Turn back', onClick: () => { S.quat = null; S.scale = 1; buildPiece(); } }]);
-        panel.heading('Bend the beam about its');
-        panel.tabs([{ value: 'strong', label: 'Strong axis' }, { value: 'weak', label: 'Weak axis' }], () => S.axis, v => { S.axis = v; buildBeam(); }, { h: 54 });
-        panel.text(() => `$P$ = ${sig(S.P ?? 0)} kip for $δ$ = ${fmt(S.pull)} in`, { size: 26, h: 40 });
-        panel.text(() => 'Computed from the dimensions; fillets are ignored', { size: 22, color: C.muted, h: 32 }).when(() => !ctx.state.demo);
+        panel.text(() => `${shape.name}   $I_x$ = ${sig(props.Ix)} in⁴   $I_y$ = ${sig(props.Iy)} in⁴`, { size: 24, h: 36 });
+        panel.slider('Slice', () => S.cut, v => { S.cut = v; setCut(); }, { min: 0, max: 1, step: 0.01, format: v => `${Math.round(v * 100)} %` }).tip('Cuts the large piece. The orange face is the cross-section; the part in front of the cut turns clear.');
+        panel.toggle('Centroid, axes, shear center', () => S.marks, v => { S.marks = v; setCut(); }).tip('Marks on the cut: the centroid, the x and y axes, the principal axes (angles) and the shear center (channels, angles, tees).');
+        panel.buttons([{ label: 'Turn the piece back', onClick: () => { S.quat = null; S.scale = 1; buildPiece(); } }]).tip('Puts the large piece back to its starting position and size.');
+        panel.text(() => 'Bend the 12 ft beam about its', { size: 22, color: C.muted, h: 30 });
+        panel.tabs([{ value: 'strong', label: 'Strong axis' }, { value: 'weak', label: 'Weak axis' }], () => S.axis, v => { S.axis = v; buildBeam(); }, { h: 54 }).tip(h => (h?.i ? 'Weak axis: the beam lies on its side. The same pull needs far less force.' : 'Strong axis: the beam stands upright, as it is normally used.'));
+        panel.text(() => `$P$ = ${sig(S.P ?? 0)} kip for $δ$ = ${fmt(S.pull)} in`, { size: 24, h: 36 });
       },
       update() { if (S.dirty) { S.dirty = false; drawBeam(); drawCard(); ctx.changed(); } },
       demo() { S.quat = null; S.scale = 1; S.cut = 0.4; S.marks = true; S.pull = 0.6; S.axis = 'strong'; select(SHAPES.findIndex(s => s.name === 'W18×50')); },

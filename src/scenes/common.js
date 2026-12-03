@@ -75,17 +75,19 @@ export class MemberView {
  * onMove(index, s), onAmount(deltaSteps, ratio).
  */
 export class LoadHandle {
-  constructor(ctx, { path, onMove, onAmount, length = 3.4, color = C.load, label = true, unit = 'kip', name = 'P' }) {
-    Object.assign(this, { ctx, path, length, name, unit, index: 0, s: 0.5 });
+  constructor(ctx, { path, onMove, onAmount, length = 3.4, color = C.load, label = true, unit = 'kip', name = 'P', hint = 'grab and slide' }) {
+    Object.assign(this, { ctx, path, length, name, unit, hint, index: 0, s: 0.5, used: false });
     this.arrow = new Arrow(color, 0.13); this.knob = knob(0.42, color);
     this.group = new THREE.Group(); this.group.add(this.arrow, this.knob); ctx.root.add(this.group);
     this.label = label ? ctx.label({ accent: color }) : null;
     const world = () => this.path.flatMap((m, i) => (i === 0 ? [m.a, m.b] : [m.b])).map(p => ctx.root.localToWorld(new THREE.Vector3(p.x, p.y, 0)));
     const self = this;
+    // Until it has been grabbed once, the ring around the handle pulses to show that it can be.
+    ctx.onFrame(t => { self.knob.userData.ring.scale.setScalar(self.used || ctx.state.demo ? 1 : 1 + 0.16 * (0.5 + 0.5 * Math.sin(t * 4.5))); });
     this.target = ctx.target({
-      object: this.knob, priority: 5, nearRadius: 0.07, cursor: 'grab', grab: () => self.knob.getWorldPosition(new THREE.Vector3()),
+      object: this.knob, priority: 5, nearRadius: 0.07, name: 'handle', cursor: 'grab', grab: () => self.knob.getWorldPosition(new THREE.Vector3()),
       hover(on) { self.knob.scale.setScalar(on ? 1.18 : 1); },
-      down() { self.held = true; self.knob.scale.setScalar(1.25); },
+      down() { self.held = true; self.used = true; self.knob.scale.setScalar(1.25); },
       move(p) {
         // The handle floats above the member; aim at the member itself by dropping the ray onto the member's path.
         const pts = world(), hit = p.closestOnPath(pts); p.dragPoint = hit.point;
@@ -102,7 +104,7 @@ export class LoadHandle {
     const half = (m.half ?? 0.75) + 0.05, tx = x + m.n.x * (half + this.length), ty = y + m.n.y * (half + this.length), hx = x + m.n.x * half, hy = y + m.n.y * half;
     if (sign > 0) this.arrow.set(tx, ty, hx, hy); else this.arrow.set(hx, hy, tx, ty);
     this.knob.position.set(tx + m.n.x * 0.3, ty + m.n.y * 0.3, 0);
-    this.label?.set(text ?? `$${this.name}$ = ${fmt(Math.abs(amount))} ${this.unit}`).at(this.ctx.root, this.knob.position.x, this.knob.position.y, 0, m.n.x * 0.2 + (m.n.x > 0.5 ? 0.6 : m.n.x < -0.5 ? -0.6 : 0), 1.25 * (m.n.y >= -0.5 ? 1 : -1) * (Math.abs(m.n.x) > 0.5 ? 0 : 1));
+    this.label?.set((text ?? `$${this.name}$ = ${fmt(Math.abs(amount))} ${this.unit}`) + (this.used || this.ctx.state.demo || !this.hint ? '' : '\n' + this.hint)).at(this.ctx.root, this.knob.position.x, this.knob.position.y, 0, m.n.x * 0.2 + (m.n.x > 0.5 ? 0.6 : m.n.x < -0.5 ? -0.6 : 0), 1.25 * (m.n.y >= -0.5 ? 1 : -1) * (Math.abs(m.n.x) > 0.5 ? 0 : 1));
     if (this.label && Math.abs(m.n.x) > 0.5) this.label.anchorSide = m.n.x > 0 ? 'left' : 'right'; else if (this.label) this.label.anchorSide = 'center';
   }
 }

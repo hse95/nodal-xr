@@ -4,15 +4,16 @@ import * as THREE from 'three';
 import { C } from '../kit/theme.js';
 import { drawRich, richBox, roundRect } from './text.js';
 
-const PPM = 2600;      // canvas pixels per meter of panel
+const PPM = 1800;      // layout units per meter of panel, unless the panel says otherwise (28-unit text is then 15 mm tall)
+const SS = 1.3;        // canvas pixels per layout unit: about 2,300 pixels per meter of panel, a little more than a Quest 3 can show at arm's length
 const PAD = 26, GAP = 14;
 
 export class Panel {
   /** width in meters. */
-  constructor({ width = 0.3, title = '', subtitle = '' } = {}) {
-    this.w = Math.round(width * PPM); this.widthM = width; this.title = title; this.subtitle = subtitle; this.items = []; this.dirty = true; this.hot = null; this.active = null;
+  constructor({ width = 0.3, title = '', subtitle = '', ppm = PPM } = {}) {
+    this.ppm = ppm; this.w = Math.round(width * ppm); this.baseW = this.widthM = width; this.k = 1; this.title = title; this.subtitle = subtitle; this.items = []; this.dirty = true; this.hot = null; this.active = null;
     this.canvas = document.createElement('canvas'); this.tex = new THREE.CanvasTexture(this.canvas);
-    this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.anisotropy = 8;
+    this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.anisotropy = 16; this.tex.generateMipmaps = true; this.tex.minFilter = THREE.LinearMipmapLinearFilter;
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, toneMapped: false }));
     this.mesh.renderOrder = 10;
     const self = this;
@@ -37,7 +38,11 @@ export class Panel {
   buttons(list) { return this.add({ kind: 'buttons', list, h: 66 }); }
   space(h = 10) { return this.add({ kind: 'space', h }); }
   when(test) { this.items[this.items.length - 1].when = test; return this; }
+  /** What the last added control does, in a sentence. Shown in the hint bar while the pointer is on it. */
+  tip(text) { this.items[this.items.length - 1].tip = text; return this; }
   refresh() { this.dirty = true; }
+  /** Show the whole panel larger or smaller (1 = the size given when it was made). */
+  setScale(k) { this.k = k; this.widthM = this.baseW * k; this.dirty = this.urgent = true; }
 
   // ---- drawing ----
   layout() {
@@ -48,12 +53,13 @@ export class Panel {
       const rows = it.kind === 'tabs' ? Math.ceil(it.options.length / it.cols) : 1, h = it.kind === 'tabs' ? rows * it.h + (rows - 1) * 8 : it.kind === 'text' ? it.h * it.lines : it.h;
       it.rect = { x: PAD, y, w: this.w - 2 * PAD, h }; y += h + GAP;
     }
+    if (this.hints) { this.hintRect = { x: PAD, y: y + 2, w: this.w - 2 * PAD, h: 92 }; y += 94 + GAP; } else this.hintRect = null;
     return y - GAP + PAD;
   }
   draw() {
-    const h = Math.ceil(this.layout()), c = this.canvas;
-    if (c.width !== this.w || c.height !== h) { this.tex.dispose(); c.width = this.w; c.height = h; }
-    const ctx = c.getContext('2d'); ctx.clearRect(0, 0, c.width, h);
+    const h = Math.ceil(this.layout()), c = this.canvas, pw = Math.round(this.w * SS), ph = Math.round(h * SS);
+    if (c.width !== pw || c.height !== ph) { this.tex.dispose(); c.width = pw; c.height = ph; }
+    const ctx = c.getContext('2d'); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, pw, ph); ctx.setTransform(SS, 0, 0, SS, 0, 0);
     ctx.fillStyle = 'rgba(255,255,255,0.97)'; roundRect(ctx, 2, 2, this.w - 4, h - 4, 30); ctx.fill();
     ctx.strokeStyle = 'rgba(22,26,33,0.14)'; ctx.lineWidth = 3; ctx.stroke();
     ctx.textBaseline = 'alphabetic';
@@ -61,8 +67,15 @@ export class Panel {
     if (this.title) { drawRich(ctx, this.title, PAD, y + 40, 40, { weight: 600 }); y += 58; }
     if (this.subtitle) { drawRich(ctx, typeof this.subtitle === 'function' ? this.subtitle() : this.subtitle, PAD, y + 22, 26, { weight: 400, color: C.muted }); }
     for (const it of this.items) if (it.rect) this.drawItem(ctx, it);
+    if (this.hintRect) {
+      const r = this.hintRect, hot = this.hot?.it, tipOf = t => (typeof t === 'function' ? t(this.hot) : t), text = (hot && tipOf(hot.tip)) || tipOf(this.hints) || '';
+      ctx.fillStyle = hot?.tip ? '#eaf0fe' : '#f6f6f4'; roundRect(ctx, r.x, r.y, r.w, r.h, 16); ctx.fill();
+      // wrap to two lines
+      const words = String(text).split(' '), lines = ['']; for (const w of words) { const t = (lines[lines.length - 1] + ' ' + w).trim(); if (richBox(t, 24, 500).w > r.w - 36 && lines[lines.length - 1]) lines.push(w); else lines[lines.length - 1] = t; }
+      lines.slice(0, 2).forEach((l, i) => drawRich(ctx, l, r.x + 18, r.y + (lines.length > 1 ? 37 : 55) + i * 32, 24, { weight: 500, color: hot?.tip ? C.ink : C.muted }));
+    }
     this.tex.needsUpdate = true; this.dirty = false; this.hpx = h;
-    this.mesh.scale.set(this.widthM, h / PPM, 1); this.heightM = h / PPM;
+    this.heightM = h / this.ppm * this.k; this.mesh.scale.set(this.widthM, this.heightM, 1);
   }
   drawItem(ctx, it) {
     const r = it.rect, hot = this.hot?.it === it, mid = r.y + r.h / 2;
@@ -74,7 +87,7 @@ export class Panel {
       it.options.forEach((o, i) => {
         const x = r.x + (i % n) * (cw + 8), y = r.y + Math.floor(i / n) * (it.h + 8), on = o.value === cur, h = this.hot?.it === it && this.hot.i === i;
         pill(x, y, cw, it.h, on ? C.accent : h ? '#e8eefc' : '#f1f2f4');
-        drawRich(ctx, o.label, x + cw / 2, y + it.h / 2 + 10, 28, { weight: 600, color: on ? '#fff' : C.ink, align: 'center' });
+        const fs = Math.min(28, 28 * (cw - 20) / Math.max(1, richBox(o.label, 28, 600).w)); drawRich(ctx, o.label, x + cw / 2, y + it.h / 2 + fs * 0.36, fs, { weight: 600, color: on ? '#fff' : C.ink, align: 'center' });
       });
     } else if (it.kind === 'toggle') {
       const on = !!it.get(), w = 86, x = r.x + r.w - w;
@@ -101,7 +114,7 @@ export class Panel {
       list.forEach((b, i) => {
         const x = r.x + i * (cw + 10), h = this.hot?.it === it && (this.hot.i ?? 0) === i, on = b.on?.();
         pill(x, r.y, cw, r.h, b.primary || on ? (h ? '#1d4fd0' : C.accent) : h ? '#e8eefc' : '#f1f2f4');
-        drawRich(ctx, typeof b.label === 'function' ? b.label() : b.label, x + cw / 2, mid + 10, 28, { weight: 600, color: b.primary || on ? '#fff' : C.ink, align: 'center' });
+        const text = typeof b.label === 'function' ? b.label() : b.label, fs = Math.min(28, 28 * (cw - 20) / Math.max(1, richBox(text, 28, 600).w)); drawRich(ctx, text, x + cw / 2, mid + fs * 0.36, fs, { weight: 600, color: b.primary || on ? '#fff' : C.ink, align: 'center' });
       });
     }
   }
@@ -120,6 +133,7 @@ export class Panel {
       if (it.kind === 'tabs') { const n = it.cols, cw = (r.w - (n - 1) * 8) / n, i = Math.min(n - 1, Math.floor((x - r.x) / (cw + 8))) + n * Math.floor((y - r.y) / (it.h + 8)); return i < it.options.length ? { it, i, x } : null; }
       if (it.kind === 'chips') { const i = it.spots?.findIndex(s => x >= s.x && x <= s.x + s.w) ?? -1; return i >= 0 ? { it, i, x } : null; }
       if (it.kind === 'buttons') { const n = it.list.length, cw = (r.w - (n - 1) * 10) / n; return { it, i: Math.min(n - 1, Math.floor((x - r.x) / (cw + 10))), x }; }
+      if (it.kind === 'text' || it.kind === 'heading') return null;
       if (it.kind === 'toggle' || it.kind === 'slider' || it.kind === 'button') return { it, x };
       return null;
     }

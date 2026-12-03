@@ -23,7 +23,9 @@ export function responsesOf(key) {
 }
 
 export default {
-  id: 'influence', short: 'Influence lines', title: 'Influence lines', hint: 'Slide the unit load across the beam',
+  id: 'influence', menu: 'Influence lines', title: 'Influence lines', hint: 'slide the 1 kip load across the beam',
+  about: 'Influence lines: move a unit load across a beam and see how a reaction, a shear or a moment changes with its position.',
+  steps: ['Grab the orange ball and slide the 1 kip load', 'The line draws itself where the load has been', 'Press “Draw it” to trace the whole line', 'Pick another response: a reaction or a shear', 'Turn on the Müller-Breslau shape and compare'],
   create(ctx) {
     const S = { beam: 'one', resp: 'M', c: 9, x: 6, seen: [6, 6], mb: false, play: false, dirty: true, redo: true };
     let b, view, sup, handle, il, mbData, lane, mbLane, dot, valueLabel, cKnob, cLabel, tag, mbTag, hinge;
@@ -52,7 +54,7 @@ export default {
         move(p) { const pts = [new THREE.Vector3(0, 0, 0), new THREE.Vector3(b.L, 0, 0)].map(q => ctx.root.localToWorld(q)), h = p.closestOnPath(pts); p.dragPoint = h.point; const c = Math.min(b.L - 1, Math.max(1, Math.round(h.s * b.L * 2) / 2)); if (c !== S.c) { S.c = c; S.redo = true; } },
         up(p) { p.dragPoint = null; },
       });
-      handle = new LoadHandle(ctx, { path: [{ a: view.a, b: view.b, n: view.n }], length: 3, name: '', onMove: (i, s) => { S.play = false; setX(s * b.L); } });
+      handle = new LoadHandle(ctx, { path: [{ a: view.a, b: view.b, n: view.n }], length: 3, name: '', hint: 'grab and slide', onMove: (i, s) => { S.play = false; setX(s * b.L); } });
       S.redo = true;
     }
     function setX(x) { x = Math.min(b.L, Math.max(0, Math.round(x * 20) / 20)); S.x = x; S.seen = [Math.min(S.seen[0], x), Math.max(S.seen[1], x)]; S.dirty = true; }
@@ -88,14 +90,13 @@ export default {
     build();
     Object.assign(api, {
       controls(panel) {
-        panel.tabs(Object.entries(BEAMS).map(([value, s]) => ({ value, label: s.label })), () => S.beam, v => { if (v !== S.beam) { S.beam = v; S.c = BEAMS[v].c; S.x = 6; build(); ctx.refit(); } }, { h: 54 });
-        panel.heading('Influence line for');
+        panel.tabs(Object.entries(BEAMS).map(([value, s]) => ({ value, label: s.label })), () => S.beam, v => { if (v !== S.beam) { S.beam = v; S.c = BEAMS[v].c; S.x = 6; build(); ctx.refit(); } }, { h: 54 }).tip(h => (h?.i ? 'A continuous beam over three supports (two spans of 20 ft). It is statically indeterminate, so the lines are curved.' : 'A simply supported beam, 24 ft long. Its influence lines are straight.'));
+        panel.text(() => 'Influence line for', { size: 22, color: C.muted, h: 30 });
         const list = responsesOf(S.beam);
-        panel.tabs(list.map(r => ({ value: r.id, label: `$${r.tex}$` })), () => S.resp, v => { if (v !== S.resp) { S.resp = v; build(); ctx.changed(); } }, { h: 58 });
+        panel.tabs(list.map(r => ({ value: r.id, label: `$${r.tex}$` })), () => S.resp, v => { if (v !== S.resp) { S.resp = v; build(); ctx.changed(); } }, { h: 58 }).tip(h => { const r = list[h?.i ?? 0]; return `${r.label}: how it changes as the 1 kip load moves.` + (r.atC ? ' C is the pink diamond on the beam; drag it to move the section.' : ''); });
         panel.text(() => { const r = resp(); return `$${r.tex}$ = ${fmt(S.value ?? 0)} ${r.unit}   (load at ${fmt(S.x)} ft)`; }, { size: 28, h: 46 });
-        panel.buttons([{ label: () => S.play ? 'Pause' : 'Draw it', primary: true, onClick: () => { S.play = !S.play; if (S.play) { S.x = 0; S.seen = [0, 0]; } } }, { label: 'Clear', onClick: () => { S.play = false; S.seen = [S.x, S.x]; S.dirty = true; } }]);
-        panel.toggle('Müller-Breslau shape', () => S.mb, v => { S.mb = v; build(); ctx.refit(); }, { color: css(C.deflected) });
-        panel.text(() => 'Drag the diamond to move the section $C$', { size: 22, color: C.muted, h: 32 }).when(() => !ctx.state.demo && !!resp().atC);
+        panel.buttons([{ label: () => S.play ? 'Pause' : 'Draw it', primary: true, onClick: () => { S.play = !S.play; if (S.play) { S.x = 0; S.seen = [0, 0]; } } }, { label: 'Clear', onClick: () => { S.play = false; S.seen = [S.x, S.x]; S.dirty = true; } }]).tip(h => (h?.i ? 'Erase the line drawn so far.' : 'Run the load across the whole beam and draw the complete influence line.'));
+        panel.toggle('Müller-Breslau shape', () => S.mb, v => { S.mb = v; build(); ctx.refit(); }, { color: css(C.deflected) }).tip('Müller-Breslau: remove the restraint, give it a unit movement, and the bent beam has the shape of the influence line.');
       },
       update(dt) {
         if (S.redo) redo();

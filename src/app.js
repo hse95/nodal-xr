@@ -125,7 +125,7 @@ function buildAbout() {
 function fitStage() {
   const b = app.bounds, life = state.size === 'life';
   const k = (life ? FT * (b.life ?? 1) : Math.min(1.0 / b.w, 0.62 / b.h, 0.9)) * (life ? 1 : state.zoom);
-  app.ft = k; model.scale.setScalar(k); model.position.set(0, life ? 0.004 : 0.012, 0);
+  app.ft = k; model.scale.setScalar(k); model.position.set(0, life ? 0.004 - (b.ground ?? 0) * k : 0.012, 0);   // life-size: the structure's own ground goes on the floor
   const w = b.w * k + (life ? 0.6 : 0.08), d = Math.max(b.d * k + 0.05, life ? 1.2 : 0.16);
   plate.scale.set(w, 1, d); plate.position.y = 0.003; plate.visible = !life || state.mode !== 'ar';
   shadow.scale.set(w * 1.5, 1, d * 2.2);
@@ -173,7 +173,7 @@ function setSize(size) {
     else if (app.tablePose) { stage.position.copy(app.tablePose.p); stage.quaternion.copy(app.tablePose.q); }
     app.pin = true;
   } else homeStage();
-  fitStage(); if (state.mode === 'desktop') frameCamera();
+  app.current.resized?.(); fitStage(); if (state.mode === 'desktop') frameCamera();
   panel.refresh(); wrist.refresh();
 }
 function setDemo(on) {

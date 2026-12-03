@@ -35,7 +35,7 @@ export default {
     const api = { bounds: { w: 30, h: 21, d: 3 }, state: S };
     function build() {
       ctx.reset(); st = STRUCTURES[S.kind]; S.load = { ...st.load }; S.exaggeration = st.exaggeration;
-      const { x0, x1, y0, y1 } = st.box; ctx.root.position.set(-(x0 + x1) / 2, -y0, 0); api.bounds = { w: x1 - x0, h: y1 - y0, d: 3 };
+      const { x0, x1, y0, y1 } = st.box; ctx.root.position.set(-(x0 + x1) / 2, -y0, 0); api.bounds = { w: x1 - x0, h: y1 - y0, d: 3, ground: S.kind === 'frame' ? -y0 - 0.63 : 0 };
       views = st.members.map(m => new MemberView(ctx.root, { a: st.nodes[m.a], b: st.nodes[m.b], profile: m.profile, lanes: { V: { offset: m.V[0], scale: m.V[1], side: m.side }, M: { offset: m.M[0], scale: m.M[1], side: m.side } } }));
       const frame = S.kind === 'frame';
       sup = new Supports(ctx, st.supports.map((s, i) => ({ ...st.nodes[s.node], type: s.type, ...(frame ? { angle: Math.PI / 2, side: i ? 1 : -1, below: 0.6, arcAt: { x: (i ? 1 : -1) * 0.2, y: 1.2 }, arcAngle: i ? -Math.PI * 0.75 : Math.PI * 0.6 } : {}) })), { size: 1.25, depth: 1 });
@@ -52,7 +52,7 @@ export default {
       const r = S.result = solveFrame(loadCase(st, S.load)); if (!r) return;
       views.forEach((v, m) => v.draw((s, side) => r.at(m, s, side), r.breaks(m), { exaggeration: S.exaggeration, show: S.show }));
       handle.set(S.load.member, S.load.s, S.load.P);
-      sup.update(r.reactions, S.show.reactions);
+      sup.update(r.reactions, S.show.reactions, S.kind === 'frame' && ctx.state.size === 'life');
       const ex = S.extremes = r.extremes(), k = S.exaggeration / 12;
       maxM.visible = S.show.moment; maxD.visible = S.show.deflected;
       const pm = views[ex.M.member].ribbonPoint('M', ex.M.s, ex.M.value), vm = views[ex.M.member];
@@ -76,6 +76,7 @@ export default {
         panel.text(() => 'Diagrams are drawn on the compression side', { size: 22, color: C.muted, h: 32 }).when(() => !ctx.state.demo);
       },
       update() { if (S.dirty) { S.dirty = false; solve(); } },
+      resized() { S.dirty = true; },
       demo() { S.load = { ...st.load }; S.exaggeration = st.exaggeration; S.show = { deflected: true, shear: true, moment: true, reactions: true }; S.dirty = true; },
       setLoad(member, s, P) { Object.assign(S.load, { member, s, P: P ?? S.load.P }); S.dirty = true; },
       setKind(kind) { S.kind = kind; build(); ctx.refit(); },

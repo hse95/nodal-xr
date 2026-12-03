@@ -119,7 +119,8 @@ export class Supports {
     });
   }
   /** reactions: [{ Rx, Ry, M }] in the same order. */
-  update(reactions, show = true) {
+  /** lifted: write the values beside the base, above the ground (for life-size, where the floor hides what is below). */
+  update(reactions, show = true, lifted = false) {
     this.items.forEach((it, i) => {
       const r = reactions?.[i], on = show && !!r; it.ry.visible = it.rx.visible = it.arc.visible = it.arcHead.visible = false; it.label.visible = on;
       if (!on) return;
@@ -132,6 +133,8 @@ export class Supports {
         const e = ccw ? pts[pts.length - 1] : pts[0], ang = ccw ? a1 : a0; it.arcHead.position.set(e.x, e.y, 0); it.arcHead.rotation.z = ang + (ccw ? 0 : Math.PI);
         lines.push(`$M$ = ${fmt(r.M)} kip·ft`);
       }
+      if (lifted) { it.ry.visible = it.rx.visible = false; it.label.anchorSide = (it.side ?? -1) < 0 ? 'right' : 'left'; it.label.set(lines.join('\n') || '$R$ = 0').at(this.ctx.root, it.x + (it.side ?? -1) * 2.6, it.y + 2.0, 0); return; }
+      it.label.anchorSide = 'center';
       it.label.set(lines.join('\n') || '$R$ = 0').at(this.ctx.root, it.x + (it.labelAt?.x ?? 0), y0 - len + (it.labelAt?.y ?? 0), 0, 0, -(0.75 + 0.42 * (lines.length - 1)));
     });
   }

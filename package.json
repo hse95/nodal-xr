@@ -1,0 +1,21 @@
+{
+  "name": "nodal-xr",
+  "version": "0.1.0",
+  "description": "Structural behavior you can see and handle, for Meta Quest 3 and the desktop browser",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "test": "vitest run",
+    "test:ui": "playwright test",
+    "vendor": "node scripts/vendor.mjs"
+  },
+  "devDependencies": {
+    "@iwer/sem": "^2.9.2",
+    "@playwright/test": "1.49",
+    "iwer": "^2.9.2",
+    "three": "^0.170.0",
+    "vitest": "^2.1.9"
+  }
+}

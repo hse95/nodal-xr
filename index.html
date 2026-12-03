@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Nodal XR</title>
+<meta name="description" content="Structural behavior you can see and handle: loads, deflections, internal forces, influence lines and steel shapes. Free and open source. For Meta Quest 3 and the desktop browser.">
+<meta name="theme-color" content="#f4f3ef">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+  html, body { margin: 0; height: 100%; background: #f4f3ef; color: #161a21; font: 16px/1.4 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; touch-action: none; outline: none; }
+  #bar { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; padding: 10px; background: rgba(255,255,255,.94); border: 1px solid rgba(22,26,33,.12); border-radius: 18px; box-shadow: 0 10px 30px rgba(22,26,33,.12); }
+  #bar button { font: 600 16px/1 inherit; font-family: inherit; padding: 14px 22px; border-radius: 12px; border: 0; background: #f1f2f4; color: #161a21; cursor: pointer; }
+  #bar button.primary { background: #2563eb; color: #fff; }
+  #bar button:hover { filter: brightness(.96); }
+  #bar span { padding: 0 10px; color: #626a76; font-size: 14px; max-width: 320px; }
+  #brand { position: fixed; left: 22px; top: 18px; font-weight: 600; font-size: 18px; letter-spacing: -.01em; }
+  #brand small { display: block; font-weight: 400; font-size: 13px; color: #626a76; }
+  .demo #bar, .demo #brand, .xr #bar, .xr #brand { display: none; }
+  #demo-chip { position: fixed; right: 18px; bottom: 16px; font-size: 13px; color: #626a76; background: rgba(255,255,255,.9); border: 1px solid rgba(22,26,33,.1); border-radius: 10px; padding: 7px 11px; display: none; transition: opacity .6s; }
+  .demo #demo-chip { display: block; } .demo.quiet #demo-chip { opacity: 0; }
+  #fail { position: fixed; inset: 0; display: none; place-items: center; text-align: center; padding: 24px; }
+</style>
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
+</head>
+<body>
+<div id="brand">Nodal XR<small>Structural behavior you can see and handle</small></div>
+<div id="bar"><span id="hint">Drag the orange handle. Drag elsewhere to look around.</span></div>
+<div id="demo-chip">Demo mode · press D to leave</div>
+<div id="fail"><p>This browser cannot show 3D graphics (WebGL is not available).</p></div>
+<script type="module" src="src/app.js"></script>
+</body>
+</html>

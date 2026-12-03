@@ -12,7 +12,7 @@ import { SOLVER_VERSION } from './solver/frame.js';
 import { runBenchmarks } from './solver/benchmarks.js';
 import { SCENES } from './scenes/index.js';
 
-export const VERSION = '0.2.0';
+export const VERSION = '0.2.1';
 const CREDIT = 'Built by Sam Smith at K-State (email me for feedback: samsmith@ksu.edu)';
 const params = new URLSearchParams(location.search);
 const TABLE_H = 0.74, TABLE_Z = -0.75, FT = 0.3048;
@@ -75,7 +75,8 @@ for (const p of [panel, wrist, about, tips]) { scene.add(p.mesh); input.add(p.ta
 wrist.mesh.visible = false; about.mesh.visible = false;
 const toast = new Label({ size: 1.3, accent: 0x2563eb }); toast.visible = false; labelLayer.add(toast);
 let toastUntil = 0;
-const statsLabel = new Label({ plain: true, size: 0.62 }); labelLayer.add(statsLabel);   // frames per second, under the panel (not in photo mode)
+const statsLabel = new Label({ plain: true, size: 0.62 }); labelLayer.add(statsLabel);
+const finder = new Label({ size: 1.2, accent: 0xf97316 }); finder.visible = false; labelLayer.add(finder);   // "the model is behind you": shown when the model has been out of sight for a while   // frames per second, under the panel (not in photo mode)
 /** A short message in front of the viewer. */
 function say(text, seconds = 5) { toast.set(text); toast.visible = true; toastUntil = performance.now() + seconds * 1000; }
 state.tips = false; state.used = {};      // the guide card opens when a headset session starts; on the desktop the bar at the bottom is enough
@@ -132,7 +133,7 @@ function buildTips() {
   const kind = inputKind(); tips.kind = kind; tips.items = [];
   tips.subtitle = kind === 'hand' ? 'With your hands' : kind === 'controller' ? 'With the controllers' : 'With the mouse';
   const basics = {
-    hand: ['Pinch = touch thumb and index finger together', 'Press a button: point at it and pinch,', '   or touch it with a fingertip', 'Grab: pinch the orange ball, move, let go', 'Menu anywhere: look at your left palm', 'Resize or turn the model: pinch empty', '   space with both hands and pull or twist'],
+    hand: ['Pinch = touch thumb and index finger together', 'Press a button: point at it and pinch,', '   or touch it with a fingertip', 'Grab: pinch the orange ball, move, let go', 'Menu anywhere: look at your palm', 'Resize or turn the model: pinch empty', '   space with both hands and pull or twist'],
     controller: ['Press a button: point at it, pull the trigger', 'Grab: point at the orange ball, hold the', '   trigger, move, let go', 'Thumbstick: turn and resize the model', 'A or X button: bring the model in front of you', 'B or Y button: a small menu at your hand'],
     mouse: ['Click the buttons on the panel', 'Drag the orange ball to move a load', 'Drag anywhere else to look around', 'Scroll to zoom', 'Open this page in a Meta Quest 3', '   browser to step inside'],
   }[kind];
@@ -203,6 +204,24 @@ function settle(k) {
   about.mesh.position.copy(panel.mesh.position).add(v2.set(0, 0, 0.012).applyQuaternion(panel.mesh.quaternion)); about.mesh.position.y += ((about.heightM ?? 0.3) - (panel.heightM ?? 0.3)) / 2; about.mesh.quaternion.copy(panel.mesh.quaternion); about.mesh.renderOrder = 12;
   statsLabel.world.copy(panel.mesh.position).add(v2.set(0, -(panel.heightM ?? 0.3) / 2 - 0.022, 0).applyQuaternion(panel.mesh.quaternion));
 }
+/**
+ * In a headset: if the model has been out of sight for a few seconds, say where it is and how to bring it back.
+ * The model stays where it was put (that is the point of putting it on a table), so a viewer who has turned or walked
+ * away needs a way to find it again without knowing the app.
+ */
+function findModel(now, dt, presenting) {
+  if (!presenting || state.placing || app.seat || app.bring || input.xr.some(s => s.p.active && s.p.isDown)) { app.lost = 0; finder.visible = false; return; }
+  const cam = renderer.xr.getCamera(), head = cam.getWorldPosition(new THREE.Vector3()), look = cam.getWorldDirection(new THREE.Vector3()), life = state.size === 'life';
+  const center = new THREE.Vector3(0, app.bounds.h * app.ft * 0.5, 0).applyQuaternion(stage.quaternion).add(stage.position), to = center.clone().sub(head), dist = to.length(); to.normalize();
+  const cos = to.dot(look), out = life ? cos < -0.2 || dist > 14 : cos < (finder.visible ? 0.5 : 0.2) || dist > 3;        // tabletop: more than about 80 degrees off, or more than 3 m away
+  app.lost = out ? (app.lost ?? 0) + dt : 0;
+  if (app.lost < 3) { finder.visible = false; return; }
+  const flat = to.clone().setY(0).normalize(), g = look.clone().setY(0).normalize(), side = g.x * flat.z - g.z * flat.x, ahead = flat.dot(g);
+  const where = ahead < -0.5 ? 'behind you' : ahead > 0.85 ? (to.y < -0.3 ? 'below where you are looking' : dist > 3 ? 'straight ahead' : 'above where you are looking') : side > 0 ? 'to your right' : 'to your left';
+  const far = dist > 2 ? `, about ${dist.toFixed(0)} m away` : '';
+  finder.set(`The model is ${where}${far}\n${inputKind() === 'hand' ? 'To bring it here: look at your palm and press “Bring model here”' : 'To bring it here: press A or X, or “Bring model here” on the panel'}`);
+  finder.visible = true; finder.world.copy(head).addScaledVector(look, 0.9).y -= 0.14;
+}
 /** In a headset: has the viewer walked away from the cards, or turned so that the options are out of sight? Then lay them out again. */
 function keepInReach(now, dt) {
   const d = app.docked; if (!d) return;
@@ -238,7 +257,9 @@ function setSize(size) {
   if (size === 'life') app.tablePose = { p: stage.position.clone(), q: stage.quaternion.clone() };
   state.size = size; placement.release();
   if (state.mode === 'ar') {
-    if (size === 'table' && app.tablePose) { stage.position.copy(app.tablePose.p); stage.quaternion.copy(app.tablePose.q); app.pin = true; } else app.bring = true;
+    // Back to the tabletop model: it returns to its old spot only if the viewer is still standing at it. Otherwise it comes to the viewer.
+    const head = viewer(new THREE.Vector3()), old = size === 'table' && app.tablePose, d = old && v2.copy(old.p).sub(head).setY(0), nearBy = old && d.length() < 1.5 && d.normalize().dot(camera.getWorldDirection(v1).setY(0).normalize()) > 0.3;
+    if (nearBy) { stage.position.copy(old.p); stage.quaternion.copy(old.q); app.pin = true; } else app.bring = true;
   } else if (state.mode === 'vr') { toast.visible = false; app.seat = true; }      // laid out around the viewer on the next frame
   else homeStage();
   app.current.resized?.(); fitStage(); if (state.mode === 'desktop') frameCamera();
@@ -282,20 +303,29 @@ function placeAt(point, frame, ref, on) {
   placement.pin(frame, ref, stage.position, stage.quaternion);
   if (!state.demo) greet(state.size === 'life' ? 'Life-size: the structure stands on the floor in front of you' : on === 'table' ? 'The model is on the table in front of you' : on === 'surface' ? 'The model is where you were looking' : 'The model is in front of you');
 }
-/** A message above the model. The first one in a session also says where the two cards are. */
-function greet(text) { say(text + (app.greeted ? '' : '\nOptions are on your left, a short guide on your right'), app.greeted ? 4 : 9); app.greeted = true; }
+/** A message above the model. In the first seconds of a session it also says where the two cards are. */
+function greet(text) { const first = performance.now() - (app.began ?? 0) < 6000; say(text + (first ? '\nOptions are on your left, a short guide on your right' : ''), first ? 9 : 4); }
+/**
+ * The first seconds in passthrough. The model is put in front of the viewer on the first frame and stays there (it
+ * does not trail the head). For two seconds the app watches for a table the headset knows about, in front of where
+ * the viewer stood, and moves the model onto it. Then the spot is pinned to the room.
+ */
 function updatePlacing(frame, ref) {
-  const pl = state.placing, head = viewer(new THREE.Vector3()), fwd = camera.getWorldDirection(new THREE.Vector3()), life = state.size === 'life';
-  placement.readPlanes(frame, ref); stage.visible = true; pl.since ||= performance.now();
-  const front = spotInFront(head, fwd, life);
-  if (!life) {
-    const t = placement.findTable(head, fwd), reach = t && Math.hypot(t.point.x - head.x, t.point.z - head.z);
+  const pl = state.placing, life = state.size === 'life';
+  placement.readPlanes(frame, ref); stage.visible = true;
+  if (!pl.since) {
+    pl.since = performance.now(); pl.head = viewer(new THREE.Vector3()); pl.fwd = camera.getWorldDirection(new THREE.Vector3()); pl.front = spotInFront(pl.head, pl.fwd, life);
+    stage.position.copy(pl.front); faceViewer(pl.front, pl.head, stage.quaternion); fitStage(); dock(true, true);
+    if (!state.demo) greet(life ? 'Life-size: the structure stands on the floor in front of you' : 'The model is in front of you');
+  }
+  const untouched = stage.position.distanceTo(pl.front) < 0.01;          // not dragged away by its bar in the meantime
+  if (!life && untouched) {
+    const t = placement.findTable(pl.head, pl.fwd), reach = t && Math.hypot(t.point.x - pl.head.x, t.point.z - pl.head.z);
     // Only a surface that is in front, within reach and at a sensible height counts as "the table in front of you".
-    const ok = t && reach < 1.5 && reach > 0.25 && t.point.y > 0.4 && t.point.y < head.y - 0.25 && v2.copy(t.point).sub(head).setY(0).normalize().dot(v1.copy(fwd).setY(0).normalize()) > 0.5;
+    const ok = t && reach < 1.5 && reach > 0.25 && t.point.y > 0.4 && t.point.y < pl.head.y - 0.25 && v2.copy(t.point).sub(pl.head).setY(0).normalize().dot(v1.copy(pl.fwd).setY(0).normalize()) > 0.5;
     if (ok) { placeAt(t.point, frame, ref, 'table'); return; }
   }
-  stage.position.copy(front); faceViewer(front, head, stage.quaternion); dock();
-  if (performance.now() - pl.since > 1500) placeAt(front, frame, ref, 'air');
+  if (performance.now() - pl.since > 2000) { state.placing = null; app.placedOn = 'air'; if (!input.xr.some(q => q.p.isDown)) placement.pin(frame, ref, stage.position, stage.quaternion); }
 }
 /** Put the model where the viewer is looking (a real surface if the headset can see one), or straight in front. */
 function bringHere() {
@@ -306,7 +336,9 @@ function bringHere() {
 function bringNow(frame, ref) {
   const head = viewer(new THREE.Vector3()), fwd = camera.getWorldDirection(new THREE.Vector3()), life = state.size === 'life';
   placement.readPlanes(frame, ref);
-  const hit = placement.look(frame, ref, head, fwd), ok = hit && Math.abs(hit.normal.y) > 0.8 && hit.point.distanceTo(head) < (life ? 8 : 2.5) && (life ? hit.point.y < 0.3 : hit.point.y > 0.3);
+  // A surface counts only if it faces up, is close, and is at a height that makes sense: the floor for life-size, between knee and chest for the tabletop model
+  // (never a wall, a ceiling or a high shelf, where the model would be out of sight).
+  const hit = placement.look(frame, ref, head, fwd), ok = hit && hit.normal.y > 0.8 && hit.point.distanceTo(head) < (life ? 8 : 2.2) && (life ? hit.point.y < 0.3 : hit.point.y > 0.35 && hit.point.y < head.y - 0.2);
   placeAt(ok ? hit.point : spotInFront(head, fwd, life), frame, ref, ok ? 'surface' : 'air');
 }
 
@@ -321,12 +353,12 @@ async function enter(kind) {
   await renderer.xr.setSession(session);
   const ar = state.mode === 'ar';
   lab.visible = !ar; scene.background = ar ? null : BG; renderer.setClearAlpha(ar ? 0 : 1); input.showBodies = !ar; plate.material.opacity = ar ? 0.55 : 0.92;
-  app.snap = true; app.slow = 0; app.fov = 0; app.greeted = false; app.seat = !ar; toast.visible = false;
+  app.snap = true; app.slow = 0; app.fov = 0; app.began = performance.now(); app.seat = !ar; app.lost = 0; toast.visible = false; finder.visible = false;
   if (ar) { placement.start(session); startPlacing(); } else { homeStage(); fitStage(); }
   state.tips = !state.demo; sizeCards(1); buildPanels(); setTips(state.tips);
   session.addEventListener('end', () => {
     state.mode = 'desktop'; state.placing = null; document.body.classList.remove('xr'); controls.enabled = true; lab.visible = true; scene.background = BG; renderer.setClearAlpha(1);
-    reticle.visible = false; toast.visible = false; wrist.mesh.visible = false; stage.visible = true; plate.material.opacity = 0.92; app.seat = false; state.tips = false; sizeCards(0.72); seatLab(); if (state.size === 'life') setSize('table'); buildPanels(); setTips(false); frameCamera();
+    reticle.visible = false; toast.visible = false; finder.visible = false; wrist.mesh.visible = false; stage.visible = true; plate.material.opacity = 0.92; app.seat = false; state.tips = false; sizeCards(0.72); seatLab(); if (state.size === 'life') setSize('table'); buildPanels(); setTips(false); frameCamera();
   });
 }
 app.enter = enter;
@@ -377,7 +409,7 @@ function tick(time, frame) {
       if (app.pin || (app.pinSoon && now > app.pinSoon)) { app.pin = false; app.pinSoon = 0; placement.pin(frame, ref, stage.position, stage.quaternion); }
     }
   }
-  if (posed && app.seat && state.mode === 'vr') { const head = viewer(new THREE.Vector3()); if (head.y > 0.3) { app.seat = false; app.snap = true; seatLab(head, camera.getWorldDirection(new THREE.Vector3())); dock(true, true); if (!state.demo) greet(state.size === 'life' ? 'Life-size: the structure stands on the floor in front of you' : app.greeted ? 'The model is in front of you' : 'Welcome'); } }
+  if (posed && app.seat && state.mode === 'vr') { const head = viewer(new THREE.Vector3()); if (head.y > 0.3) { app.seat = false; app.snap = true; seatLab(head, camera.getWorldDirection(new THREE.Vector3())); dock(true, true); if (!state.demo) greet(state.size === 'life' ? 'Life-size: the structure stands on the floor in front of you' : now - app.began < 6000 ? 'Welcome' : 'The model is in front of you'); } }
   input.update();
   controls.enabled = !presenting && !input.mouse.target;
   app.current?.update?.(dt); app.clock = (app.clock ?? 0) + dt; for (const h of app.hooks ?? []) h(app.clock, dt);
@@ -386,6 +418,7 @@ function tick(time, frame) {
     if (tips.kind !== inputKind() && (frames & 15) === 0) { buildTips(); panel.refresh(); }
     if (posed) keepInReach(now, dt); settle(1 - Math.exp(-dt * 7));
   }
+  findModel(now, dt, posed && !state.demo);
   if (toast.visible) {
     if (now > toastUntil) toast.visible = false;
     else if (state.size === 'table') toast.world.set(0, app.bounds.h * app.ft + 0.14, 0).applyQuaternion(stage.quaternion).add(stage.position);     // just above the model
@@ -413,5 +446,5 @@ app.ready = true; app.setScene = setScene; app.setSize = setSize; app.setDemo = 
 app.THREE = THREE; app.labels = () => labelLayer.children.filter(l => l.visible && l.textValue != null).map(l => l.textValue);
 app.screenOf = (world) => { const p = world.clone().project(camera); return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight }; };
 app.panelSpot = (pan, test, fx = 0.5) => { pan.update(); const it = pan.items.find(i => i.rect && test(i)); if (!it) return null; const u = (it.rect.x + it.rect.w * fx) / pan.w, v = 1 - (it.rect.y + it.rect.h / 2) / pan.hpx; return pan.mesh.localToWorld(new THREE.Vector3(u - 0.5, v - 0.5, 0)); };
-app.wrist = wrist; app.about = about; app.tips = tips; app.input = input; app.bringHere = bringHere; app.say = say;
+app.wrist = wrist; app.about = about; app.tips = tips; app.input = input; app.bringHere = bringHere; app.say = say; app.finder = finder;
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !navigator.webdriver) navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -32,7 +32,8 @@ Units are kip, ft and in. E = 29,000 ksi.
 3. Press **Start on my table**. The first time, the browser asks for permission to start an immersive session and
    to use your room layout. Allow both.
 4. The model appears at once, about 75 cm in front of you. If the headset has scanned the room and there is a table
-   within reach, the model moves onto it. Nothing has to be placed by hand.
+   within reach, the model moves onto it. Nothing has to be placed by hand. The model then stays where it
+   is, fixed to the room.
 5. Turn your head to the left for the **options** and to the right for a short guide, **How to use it**. Both stay
    within reach: if you walk away or turn around, they follow after a moment.
 
@@ -42,6 +43,9 @@ Units are kip, ft and in. E = 29,000 ksi.
 
 **Bring model here** (on the options panel, in the hand menu, or the A or X button) puts the model where you are
 looking: on a table or the floor if the headset can see one, otherwise straight in front of you.
+
+**If you cannot see the model**, wait three seconds: a line in front of you says where it is (for example "The
+model is behind you") and how to bring it back.
 
 To let the app find your table by itself, scan the room once: **Settings → Physical Space → Space Setup** (called
 **Environment Setup** on some software versions). To use your hands, turn on
@@ -90,6 +94,8 @@ real headset, check:
 - **The model shows at once.** Start on my table: the model is in front of you within a second, and on the table
   if the room is scanned. Walk around it. It should stay put.
 - **Sharpness.** At arm's length and from one meter, the numbers and the panel text should be easy to read.
+- **Finding the model.** Turn your back to the model and wait. A line should say where it is. Press A or X (or
+  Bring model here): the model should come to you.
 - **Options in reach.** Walk two steps away and turn around. The two cards should follow within a few seconds.
 - **Frame rate.** With Photo mode off, the small line under the options panel shows frames per second. It should
   stay at the headset's refresh rate (72 to 90) while you drag a load.

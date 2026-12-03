@@ -123,6 +123,36 @@ test('no room scan: the model is shown at once in front of the viewer, with the 
   expect(errors).toEqual([]);
 });
 
+test('the tabletop model cannot get lost: a message says where it is, and it comes back to the viewer', async ({ page }) => {
+  const errors = await start(page, { room: null });
+  await page.waitForFunction(() => !window.nodalxr.state.placing, null, { timeout: 8000 }); await frames(page, 20);
+  const finder = () => page.evaluate(() => { const f = window.nodalxr.finder; return { visible: f.visible, text: f.textValue ?? '' }; });
+  const face = (x, y, z, yaw) => page.evaluate(async ([x, y, z, yaw]) => { const d = window.xrDevice; d.position.set(x, y, z); d.quaternion.set(0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)); await window.next(20); }, [x, y, z, yaw]);
+  expect((await finder()).visible).toBe(false);
+  // It does not trail the head: turning away leaves it where it is, and after a few seconds a message says where that is.
+  const before = (await state(page)).stage;
+  await face(0.1, 1.45, 0.8, Math.PI); await page.waitForTimeout(3500); await frames(page, 30);
+  expect((await state(page)).stage).toEqual(before);
+  let f = await finder(); expect(f.visible).toBe(true); expect(f.text).toMatch(/behind you/); expect(f.text).toMatch(/press A or X/);
+  // Looking at it again clears the message.
+  await face(0.1, 1.45, 0.8, 0); await frames(page, 30);
+  expect((await finder()).visible).toBe(false);
+  // The A button brings it in front of the viewer, wherever they now stand.
+  await face(2.0, 1.5, 2.5, Math.PI / 2);
+  await page.evaluate(async () => { const c = window.xrDevice.controllers.right; c.updateButtonValue('a-button', 1); await window.next(4); c.updateButtonValue('a-button', 0); await window.next(40); });
+  let l = await layout(page); expect(l.stage.dist).toBeLessThan(0.9); expect(l.stage.ahead).toBeGreaterThan(0.95);
+  // Life-size and back to Tabletop after walking away: the tabletop model comes to the viewer instead of going back to a spot they have left.
+  await page.evaluate(async () => { window.nodalxr.setSize('life'); await window.next(20); });
+  await face(-1.5, 1.5, -2.0, -Math.PI / 2);
+  await page.evaluate(async () => { window.nodalxr.setSize('table'); await window.next(40); });
+  l = await layout(page); expect(l.stage.dist).toBeLessThan(0.9); expect(l.stage.ahead).toBeGreaterThan(0.95); expect(l.stage.drop).toBeGreaterThan(0.4);
+  // Pressing it twice in a row, or moving on before the headset has made its anchor, never pulls the model back to an old spot.
+  await face(1.0, 1.5, 1.0, 0);
+  await page.evaluate(async () => { const a = window.nodalxr; a.bringHere(); await window.next(1); a.bringHere(); await window.next(60); });
+  l = await layout(page); expect(l.stage.dist).toBeLessThan(0.9); expect(l.stage.ahead).toBeGreaterThan(0.95);
+  expect(errors).toEqual([]);
+});
+
 test('first-time help: every control says what it does, and the guide matches what is in the hands', async ({ page }) => {
   const errors = await start(page);
   await page.waitForFunction(() => !window.nodalxr.state.placing); await frames(page, 30);

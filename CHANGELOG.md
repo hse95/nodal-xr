@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.1
+
+The tabletop model could end up out of sight. Four ways that could happen are closed, and the app now says where
+the model is.
+
+- **A message finds the model.** If the model has been out of sight for three seconds, a line in front of the viewer
+  says where it is (behind you, to your left, how far) and how to bring it back.
+- **It no longer trails the head at the start.** The model used to follow the head for a moment and was then fixed
+  wherever the viewer happened to be looking. Now it is put in front of the viewer on the first frame and stays there.
+- **Life-size and back.** Returning to Tabletop after walking away used to send the model back to its old spot. It
+  now comes to the viewer unless they are still standing at that spot.
+- **Bring model here** only accepts a surface that faces up and is between knee and chest height (not a wall, a
+  ceiling or a high shelf); otherwise the model is put straight in front.
+- An anchor that the headset finishes making after the model has been moved again is discarded, so it cannot pull
+  the model back to an earlier place.
+
 ## 0.2.0
 
 Changes after the first session on a real Meta Quest 3.

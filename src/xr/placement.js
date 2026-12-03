@@ -84,12 +84,16 @@ export class Placement {
   async pin(frame, ref, position, quaternion) {
     this.release();
     if (!this.supported.anchors || !frame?.createAnchor) { this.status = 'no anchors'; return false; }
+    const turn = this.turn;
     try {
       const a = await frame.createAnchor(new XRRigidTransform({ x: position.x, y: position.y, z: position.z }, { x: quaternion.x, y: quaternion.y, z: quaternion.z, w: quaternion.w }), ref);
+      // The headset takes a moment to make an anchor. If the model has been moved or pinned again in the meantime,
+      // this anchor is out of date: following it would pull the model back to where it used to be.
+      if (turn !== this.turn) { try { a.delete?.(); } catch { /* already gone */ } return false; }
       this.anchor = a; this.status = 'anchored'; return true;
-    } catch { this.status = 'anchor failed'; return false; }
+    } catch { if (turn === this.turn) this.status = 'anchor failed'; return false; }
   }
-  release() { try { this.anchor?.delete?.(); } catch { /* already gone */ } this.anchor = null; }
+  release() { this.turn = (this.turn ?? 0) + 1; try { this.anchor?.delete?.(); } catch { /* already gone */ } this.anchor = null; }
   /** Move an object to the anchor's current pose. Returns false when there is no anchor or it is not tracked this frame. */
   follow(frame, ref, object) {
     if (!this.anchor || !frame.trackedAnchors?.has?.(this.anchor)) return false;

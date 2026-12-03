@@ -304,7 +304,7 @@ function tick(time, frame) {
   if (presenting && state.size === 'life' && (frames & 31) === 0) dock();
   updateLabels(presenting ? renderer.xr.getCamera() : camera, presenting ? 0.026 : 0.019);
   renderer.render(scene, camera);
-  frames++; acc += dt;
+  app.ticks = (app.ticks ?? 0) + 1; frames++; acc += dt;
   if (acc >= 1) { const s = `${Math.round(frames / acc)} fps · ${renderer.info.render.calls} draw calls · solver ${SOLVER_VERSION.split('+')[0]}`; if (s !== stats) { stats = s; if (!state.demo) panel.refresh(); } frames = 0; acc = 0; }
 }
 addEventListener('keydown', e => { if (e.key === 'd' || e.key === 'D') setDemo(!state.demo); });

@@ -12,7 +12,7 @@ export function runBenchmarks() {
     const r = solveBeam({ L, E, I, supports: [{ x: 0, type: 'pin' }, { x: L, type: 'roller' }] }, [{ type: 'point', x: a, P }]), ex = r.extremes();
     add(g, 'Left reaction', r.reactions[0].Ry, P * b / L, 'kip', 'Pb/L');
     add(g, 'Right reaction', r.reactions[1].Ry, P * a / L, 'kip', 'Pa/L');
-    add(g, 'Moment under the load', r.at(a).M, P * a * b / L, 'kip-ft', 'Pab/L');
+    add(g, 'Moment under the load', r.at(a).M, P * a * b / L, 'kip·ft', 'Pab/L');
     add(g, 'Largest deflection', ex.D.value, P * a * 12 * ((L * L - a * a) * 144) ** 1.5 / (9 * Math.sqrt(3) * L * 12 * EI), 'in', 'Pa(L²−a²)^{3/2} / (9√3 L EI)');
     add(g, 'Where it occurs, from the left', ex.D.x, L - Math.sqrt((L * L - a * a) / 3), 'ft', 'L − √((L²−a²)/3)');
   }
@@ -20,19 +20,19 @@ export function runBenchmarks() {
     const L = 24, w = 2, I = 1000, g = 'Simply supported beam, uniform load (L = 24 ft, w = 2 kip/ft)';
     const r = solveBeam({ L, E, I, supports: [{ x: 0, type: 'pin' }, { x: L, type: 'roller' }] }, [{ type: 'udl', w }]);
     add(g, 'Reaction', r.reactions[0].Ry, w * L / 2, 'kip', 'wL/2');
-    add(g, 'Midspan moment', r.at(L / 2).M, w * L * L / 8, 'kip-ft', 'wL²/8');
+    add(g, 'Midspan moment', r.at(L / 2).M, w * L * L / 8, 'kip·ft', 'wL²/8');
     add(g, 'Midspan deflection', -r.at(L / 2).dy, 5 * (w / 12) * (L * 12) ** 4 / (384 * E * I), 'in', '5wL⁴ / (384 EI)');
   }
   { // 3. Cantilever, point load at the tip
     const L = 10, P = 5, I = 500, g = 'Cantilever, point load at the tip (L = 10 ft, P = 5 kip)';
     const r = solveBeam({ L, E, I, supports: [{ x: 0, type: 'fixed' }] }, [{ type: 'point', x: L, P }]);
-    add(g, 'Moment at the wall', r.at(0).M, -P * L, 'kip-ft', '−PL');
+    add(g, 'Moment at the wall', r.at(0).M, -P * L, 'kip·ft', '−PL');
     add(g, 'Tip deflection', -r.at(L).dy, P * (L * 12) ** 3 / (3 * E * I), 'in', 'PL³ / (3 EI)');
   }
   { // 4. Cantilever, uniform load
     const L = 12, w = 1.5, I = 600, g = 'Cantilever, uniform load (L = 12 ft, w = 1.5 kip/ft)';
     const r = solveBeam({ L, E, I, supports: [{ x: 0, type: 'fixed' }] }, [{ type: 'udl', w }]);
-    add(g, 'Moment at the wall', r.at(0).M, -w * L * L / 2, 'kip-ft', '−wL²/2');
+    add(g, 'Moment at the wall', r.at(0).M, -w * L * L / 2, 'kip·ft', '−wL²/2');
     add(g, 'Tip deflection', -r.at(L).dy, (w / 12) * (L * 12) ** 4 / (8 * E * I), 'in', 'wL⁴ / (8 EI)');
   }
   { // 5. Propped cantilever
@@ -40,13 +40,13 @@ export function runBenchmarks() {
     let g = 'Propped cantilever, uniform load (L = 16 ft, w = 2 kip/ft)';
     let r = solveBeam({ L, E, I, supports: sup }, [{ type: 'udl', w }]);
     add(g, 'Roller reaction', r.reactions[1].Ry, 3 * w * L / 8, 'kip', '3wL/8');
-    add(g, 'Moment at the wall', r.at(0).M, -w * L * L / 8, 'kip-ft', '−wL²/8');
-    add(g, 'Largest positive moment', r.at(5 * L / 8).M, 9 * w * L * L / 128, 'kip-ft', '9wL²/128');
+    add(g, 'Moment at the wall', r.at(0).M, -w * L * L / 8, 'kip·ft', '−wL²/8');
+    add(g, 'Largest positive moment', r.at(5 * L / 8).M, 9 * w * L * L / 128, 'kip·ft', '9wL²/128');
     g = 'Propped cantilever, point load at midspan (L = 16 ft, P = 12 kip)';
     r = solveBeam({ L, E, I, supports: sup }, [{ type: 'point', x: L / 2, P }]);
     add(g, 'Roller reaction', r.reactions[1].Ry, 5 * P / 16, 'kip', '5P/16');
-    add(g, 'Moment at the wall', r.at(0).M, -3 * P * L / 16, 'kip-ft', '−3PL/16');
-    add(g, 'Moment under the load', r.at(L / 2).M, 5 * P * L / 32, 'kip-ft', '5PL/32');
+    add(g, 'Moment at the wall', r.at(0).M, -3 * P * L / 16, 'kip·ft', '−3PL/16');
+    add(g, 'Moment under the load', r.at(L / 2).M, 5 * P * L / 32, 'kip·ft', '5PL/32');
     add(g, 'Deflection under the load', -r.at(L / 2).dy, 7 * P * (L * 12) ** 3 / (768 * E * I), 'in', '7PL³ / (768 EI)');
   }
   { // 6. Two-span continuous beam
@@ -54,8 +54,8 @@ export function runBenchmarks() {
     const r = solveBeam({ L: 2 * L, E, I, supports: [{ x: 0, type: 'pin' }, { x: L, type: 'roller' }, { x: 2 * L, type: 'roller' }] }, [{ type: 'udl', w }]);
     add(g, 'End reaction', r.reactions[0].Ry, 3 * w * L / 8, 'kip', '3wL/8');
     add(g, 'Middle reaction', r.reactions[1].Ry, 5 * w * L / 4, 'kip', '5wL/4');
-    add(g, 'Moment over the middle support', r.at(L).M, -w * L * L / 8, 'kip-ft', '−wL²/8');
-    add(g, 'Largest positive moment', r.at(3 * L / 8).M, 9 * w * L * L / 128, 'kip-ft', '9wL²/128');
+    add(g, 'Moment over the middle support', r.at(L).M, -w * L * L / 8, 'kip·ft', '−wL²/8');
+    add(g, 'Largest positive moment', r.at(3 * L / 8).M, 9 * w * L * L / 128, 'kip·ft', '9wL²/128');
   }
   { // 7. Portal frames (axial deformation made negligible so that the slope-deflection results apply)
     const h = 12, L = 20, Ic = 400, Ib = 800, A = 1e7, P = 10;
@@ -63,8 +63,8 @@ export function runBenchmarks() {
     let g = 'Portal frame, fixed bases, sideways load at the top (h = 12 ft, L = 20 ft, P = 10 kip)';
     let r = solveFrame({ nodes, members, supports: [{ node: 0, type: 'fixed' }, { node: 3, type: 'fixed' }], loads: [{ type: 'point', member: 0, s: 1, Fx: P }] });
     const k = (Ib / L) / (Ic / h);
-    add(g, 'Base moment (size)', Math.abs(r.at(0, 0).M), (P * h / 2) * (3 * k + 1) / (6 * k + 1), 'kip-ft', '(Ph/2)(3k+1)/(6k+1)');
-    add(g, 'Moment at the top of the column (size)', Math.abs(r.at(0, 1).M), (P * h / 2) * (3 * k) / (6 * k + 1), 'kip-ft', '(Ph/2)(3k)/(6k+1)');
+    add(g, 'Base moment (size)', Math.abs(r.at(0, 0).M), (P * h / 2) * (3 * k + 1) / (6 * k + 1), 'kip·ft', '(Ph/2)(3k+1)/(6k+1)');
+    add(g, 'Moment at the top of the column (size)', Math.abs(r.at(0, 1).M), (P * h / 2) * (3 * k) / (6 * k + 1), 'kip·ft', '(Ph/2)(3k)/(6k+1)');
     add(g, 'Sideways reaction at each base (size)', Math.abs(r.reactions[0].Rx), P / 2, 'kip', 'P/2');
     add(g, 'Vertical reaction (size)', Math.abs(r.reactions[0].Ry), 2 * (P * h / 2) * (3 * k) / (6 * k + 1) / L, 'kip', '2M_top/L');
     g = 'Portal frame, pinned bases, point load at midspan (h = 12 ft, L = 20 ft, P = 10 kip)';
@@ -72,8 +72,8 @@ export function runBenchmarks() {
     const k2 = (Ib / Ic) * (h / L), H = 3 * P * L / (8 * h * (2 * k2 + 3));
     add(g, 'Vertical reaction', r.reactions[0].Ry, P / 2, 'kip', 'P/2');
     add(g, 'Thrust at each base (size)', Math.abs(r.reactions[0].Rx), H, 'kip', '3PL / (8h(2k+3))');
-    add(g, 'Corner moment (size)', Math.abs(r.at(1, 0).M), H * h, 'kip-ft', 'Hh');
-    add(g, 'Moment under the load', r.at(1, 0.5).M, P * L / 4 - H * h, 'kip-ft', 'PL/4 − Hh');
+    add(g, 'Corner moment (size)', Math.abs(r.at(1, 0).M), H * h, 'kip·ft', 'Hh');
+    add(g, 'Moment under the load', r.at(1, 0.5).M, P * L / 4 - H * h, 'kip·ft', 'PL/4 − Hh');
   }
   { // 8. Influence lines, and the Mueller-Breslau shapes computed on their own
     const L = 20, I = 800, ss = { L, E, I, supports: [{ x: 0, type: 'pin' }, { x: L, type: 'roller' }] };

@@ -120,3 +120,62 @@ test('virtual lab: the same scenes on a virtual table, with the controller menu 
   expect(await page.evaluate(() => window.nodalxr.state.scene)).toBe('influence');
   expect(errors).toEqual([]);
 });
+
+test('two hands: pulling apart while holding the load raises it; pinching empty space with both hands scales the model', async ({ page }) => {
+  const errors = await start(page);
+  await page.waitForFunction(() => !window.nodalxr.state.placing);
+  await page.evaluate(async () => { window.xrDevice.primaryInputMode = 'hand'; await window.next(6); });
+  const r = await page.evaluate(async () => {
+    const d = window.xrDevice, R = d.hands.right, L = d.hands.left, pr = window.slotOf('right', true).p, T = window.nodalxr.THREE, st = window.nodalxr.current.state;
+    await window.reach('right', [0.6, 1.5, -0.2]); const open = pr.nearPoint.clone(); R.updatePinchValue(1); await window.next(8); const shift = pr.nearPoint.clone().sub(open); R.updatePinchValue(0); await window.next(8);
+    await window.reach('right', new T.Vector3(...window.knobWorld()).sub(shift).toArray()); R.updatePinchValue(1); await window.next(8);
+    const P0 = st.load.P, held = !!pr.target;
+    // Second hand: pinch 20 cm away, then pull to 40 cm.
+    const k = window.knobWorld(); await window.reach('left', [k[0] - 0.2, k[1], k[2] + 0.1]); L.updatePinchValue(1); await window.next(8);
+    for (let i = 0; i < 10; i++) { L.position.set(L.position.x - 0.02, L.position.y, L.position.z); await window.next(2); }
+    const P1 = st.load.P; L.updatePinchValue(0); R.updatePinchValue(0); await window.next(8);
+    // Both hands on empty space, far from the model: pull apart.
+    const z0 = window.nodalxr.state.zoom; await window.reach('right', [0.55, 1.5, 0.3]); await window.reach('left', [0.35, 1.5, 0.3]); R.updatePinchValue(1); L.updatePinchValue(1); await window.next(8);
+    for (let i = 0; i < 10; i++) { L.position.set(L.position.x - 0.012, L.position.y, L.position.z); await window.next(2); }
+    const z1 = window.nodalxr.state.zoom; R.updatePinchValue(0); L.updatePinchValue(0); await window.next(6);
+    return { held, P0, P1, z0, z1 };
+  });
+  expect(r.held).toBe(true); expect(r.P1).toBeGreaterThan(r.P0 * 1.3); expect(r.z1).toBeGreaterThan(r.z0 * 1.2);
+  expect(errors).toEqual([]);
+});
+
+test('fingertip: touching a button on the panel presses it', async ({ page }) => {
+  const errors = await start(page);
+  await page.waitForFunction(() => !window.nodalxr.state.placing);
+  await page.evaluate(async () => { window.xrDevice.primaryInputMode = 'hand'; await window.next(6); });
+  const kind = await page.evaluate(async () => {
+    const a = window.nodalxr, T = a.THREE, R = window.xrDevice.hands.right, s = window.slotOf('right', true);
+    const spot = a.panelSpot(a.panel, i => i.kind === 'tabs' && i.options.some(o => o.label === 'Portal frame'), 0.75), n = new T.Vector3(0, 0, 1).transformDirection(a.panel.mesh.matrixWorld);
+    // Bring the index fingertip 6 cm in front of the button, then push it through the panel and pull back.
+    const tipTo = async target => { for (let k = 0; k < 6; k++) { await window.next(2); const d = target.clone().sub(s.p.tipPoint); R.position.set(R.position.x + d.x, R.position.y + d.y, R.position.z + d.z); } await window.next(3); };
+    await tipTo(spot.clone().addScaledVector(n, 0.06)); await tipTo(spot.clone().addScaledVector(n, -0.004)); await tipTo(spot.clone().addScaledVector(n, 0.07));
+    return a.current.state.kind;
+  });
+  expect(kind).toBe('frame');
+  expect(errors).toEqual([]);
+});
+
+test('steel shapes: a controller picks a shape from the shelf, turns the piece and scales it', async ({ page }) => {
+  const errors = await start(page, { room: null, kind: 'vr', query: '?scene=shapes' });
+  await frames(page, 10);
+  const r = await page.evaluate(async () => {
+    const a = window.nodalxr, T = a.THREE, c = window.xrDevice.controllers.right, st = a.current.state; c.position.set(0.25, 1.15, -0.15);
+    const shelf = a.model.children[0].children[0], piece = shelf.children.filter(m => m.geometry?.type === 'ExtrudeGeometry')[1];
+    await window.aim('right', piece.getWorldPosition(new T.Vector3()).toArray()); c.updateButtonValue('trigger', 1); await window.next(4); c.updateButtonValue('trigger', 0); await window.next(4);
+    const picked = st.pick;
+    // Grab the inspected piece and roll the controller: the piece turns with it.
+    const bench = a.model.children[0].children[1]; await window.aim('right', bench.getWorldPosition(new T.Vector3()).toArray());
+    const q0 = bench.children[0].quaternion.clone(); c.updateButtonValue('trigger', 1); await window.next(4);
+    const roll = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), 0.6), q = new T.Quaternion(c.quaternion.x, c.quaternion.y, c.quaternion.z, c.quaternion.w).multiply(roll); c.quaternion.set(q.x, q.y, q.z, q.w); await window.next(4);
+    const turned = bench.children[0].quaternion.angleTo(q0), s0 = st.scale ?? 1;
+    c.updateAxes('thumbstick', 0, -1); await window.next(25); c.updateAxes('thumbstick', 0, 0); c.updateButtonValue('trigger', 0); await window.next(4);
+    return { picked, turned, grew: (st.scale ?? 1) / s0, labels: a.labels().filter(t => t.startsWith('W10×49')).length };
+  });
+  expect(r.picked).toBe(1); expect(r.labels).toBe(1); expect(r.turned).toBeGreaterThan(0.4); expect(r.turned).toBeLessThan(0.8); expect(r.grew).toBeGreaterThan(1.15);
+  expect(errors).toEqual([]);
+});

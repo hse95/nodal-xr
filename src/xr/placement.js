@@ -13,8 +13,9 @@ export class Placement {
   /** Call when an AR session starts. */
   start(session) {
     this.session = session; this.anchor = null; this.hitSources.clear(); this.planes = [];
-    const f = session.enabledFeatures ?? [];
-    this.supported = { planes: f.includes('plane-detection'), hitTest: f.includes('hit-test') && !!session.requestHitTestSource, anchors: f.includes('anchors') };
+    // Older browsers do not list what was granted: then each feature is simply tried and skipped if it is not there.
+    const f = session.enabledFeatures, has = name => (f ? Array.from(f).includes(name) : true);
+    this.supported = { planes: has('plane-detection'), hitTest: has('hit-test') && !!session.requestHitTestSource, anchors: has('anchors') };
     const addSource = src => { if (!this.supported.hitTest || this.hitSources.has(src) || !src.targetRaySpace) return; this.hitSources.set(src, null); session.requestHitTestSource({ space: src.targetRaySpace })?.then(h => this.hitSources.set(src, h)).catch(() => this.hitSources.delete(src)); };
     session.inputSources?.forEach?.(addSource);
     session.addEventListener('inputsourceschange', e => { e.added?.forEach(addSource); e.removed?.forEach(s => { this.hitSources.get(s)?.cancel?.(); this.hitSources.delete(s); }); });

@@ -88,9 +88,7 @@ export class Label extends THREE.Mesh {
     const lines = String(text).split('\n').map((t, i) => richBox(t, i ? PX * 0.8 : PX, i ? 400 : this.weight));
     const padX = this.plain ? 6 : 22, padY = this.plain ? 4 : 14, gap = 8, bar = accent != null && !this.plain ? 10 : 0;
     const w = Math.ceil(Math.max(...lines.map(l => l.w)) + 2 * padX + bar), lh = PX * 1.12, h = Math.ceil(lines.length * lh + (lines.length - 1) * gap + 2 * padY);
-    const c = this.canvas, ctx = c.getContext('2d');
-    if (c.width !== w || c.height !== h) this.tex.dispose();      // a texture cannot change size once it is on the graphics card
-    c.width = w; c.height = h; ctx.clearRect(0, 0, w, h);
+    const ctx = this.fit(w, h);
     if (!this.plain) {
       ctx.fillStyle = 'rgba(255,255,255,0.96)'; roundRect(ctx, 1, 1, w - 2, h - 2, 16); ctx.fill();
       ctx.strokeStyle = 'rgba(22,26,33,0.16)'; ctx.lineWidth = 2; ctx.stroke();
@@ -101,12 +99,23 @@ export class Label extends THREE.Mesh {
     this.tex.needsUpdate = true; this.aspect = w / h; this.hpx = h;
     return this;
   }
+  /**
+   * Make room for a w x h card. The canvas only grows in steps, and the texture shows just the part in use, so a
+   * value that changes while something is dragged does not make the graphics card allocate a new texture every frame.
+   */
+  fit(w, h) {
+    const c = this.canvas, cw = Math.ceil(w / 128) * 128, ch = Math.ceil(h / 32) * 32;
+    if (c.width < w || c.height < h || c.width > cw + 256 || c.height > ch + 64) { this.tex.dispose(); c.width = cw; c.height = ch; }
+    const ctx = c.getContext('2d'); ctx.clearRect(0, 0, c.width, c.height);
+    this.tex.repeat.set(w / c.width, h / c.height); this.tex.offset.set(0, 1 - h / c.height);
+    return ctx;
+  }
   /** A card with a title line and rows of cells separated by tabs, set in columns. */
   setTable(text, accent) {
     const rows = String(text).split('\n'), title = richBox(rows[0], PX, 600), body = rows.slice(1).map(r => r.split('\t').map(c => richBox(c, PX * 0.86, 500)));
     const cols = Math.max(1, ...body.map(r => r.length)), cw = Array.from({ length: cols }, (_, i) => Math.max(0, ...body.map(r => r[i]?.w ?? 0)));
     const pad = 26, colGap = 44, lh = PX * 1.22, w = Math.ceil(Math.max(title.w, cw.reduce((a, b) => a + b, 0) + colGap * (cols - 1)) + 2 * pad), h = Math.ceil(pad * 2 + PX * 1.3 + 14 + body.length * lh);
-    const c = this.canvas, ctx = c.getContext('2d'); if (c.width !== w || c.height !== h) this.tex.dispose(); c.width = w; c.height = h; ctx.clearRect(0, 0, w, h);
+    const ctx = this.fit(w, h);
     ctx.fillStyle = 'rgba(255,255,255,0.97)'; roundRect(ctx, 1, 1, w - 2, h - 2, 20); ctx.fill(); ctx.strokeStyle = 'rgba(22,26,33,0.16)'; ctx.lineWidth = 2; ctx.stroke();
     ctx.textBaseline = 'alphabetic'; title.draw(ctx, pad, pad + PX * 0.85, C.ink);
     ctx.fillStyle = typeof accent === 'number' ? '#' + accent.toString(16).padStart(6, '0') : (accent ?? C.accent); ctx.fillRect(pad, pad + PX * 1.22, w - 2 * pad, 4);

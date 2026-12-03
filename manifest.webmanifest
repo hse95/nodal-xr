@@ -1,0 +1,15 @@
+{
+  "name": "Nodal XR",
+  "short_name": "Nodal XR",
+  "description": "Structural behavior you can see and handle, for Meta Quest 3 and the desktop browser.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f3ef",
+  "theme_color": "#f4f3ef",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

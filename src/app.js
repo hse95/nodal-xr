@@ -68,8 +68,8 @@ const app = { state, renderer, scene, camera, input, stage, model, VERSION, curr
 window.nodalxr = app;                       // for the automated tests and for curious students
 
 // ---- scenes -------------------------------------------------------------------------------------------------------
-const panel = new Panel({ width: 0.3, title: 'Nodal XR' }), wrist = new Panel({ width: 0.17 }), about = new Panel({ width: 0.34, title: 'About Nodal XR' });
-for (const p of [panel, wrist, about]) { scene.add(p.mesh); input.add(p.target); input.pokes.add(p); p.onChange = () => { panel.refresh(); wrist.refresh(); }; }
+const panel = new Panel({ width: 0.3, title: 'Nodal XR' }), wrist = new Panel({ width: 0.2 }), about = new Panel({ width: 0.34, title: 'About Nodal XR' });
+for (const p of [panel, wrist, about]) { scene.add(p.mesh); input.add(p.target); input.pokes.add(p); p.onChange = () => { panel.refresh(); wrist.refresh(); panel.urgent = wrist.urgent = true; }; }
 wrist.mesh.visible = false; about.mesh.visible = false;
 const toast = new Label({ size: 1.25 }); toast.visible = false; labelLayer.add(toast);
 let stats = '';
@@ -105,7 +105,7 @@ function buildPanels() {
   panel.text(() => stats, { size: 22, color: C.muted, h: 34 }).when(() => !state.demo);
   wrist.items = []; wrist.tabs(sceneTabs(), () => state.scene, id => queueMicrotask(() => setScene(id)), { cols: 2, h: 60 });
   wrist.buttons([{ label: () => state.size === 'table' ? 'Life-size' : 'Tabletop', onClick: () => setSize(state.size === 'table' ? 'life' : 'table') }, { label: 'Move', onClick: () => startPlacing() }]);
-  panel.refresh(); wrist.refresh();
+  panel.refresh(); wrist.refresh(); panel.urgent = wrist.urgent = true;
 }
 function buildAbout() {
   const rows = runBenchmarks(), pass = rows.filter(r => r.error < 1e-6).length;
@@ -126,7 +126,7 @@ function fitStage() {
   const b = app.bounds, life = state.size === 'life';
   const k = (life ? FT * (b.life ?? 1) : Math.min(1.0 / b.w, 0.62 / b.h, 0.9)) * (life ? 1 : state.zoom);
   app.ft = k; model.scale.setScalar(k); model.position.set(0, life ? 0.004 : 0.012, 0);
-  const w = b.w * k + (life ? 0.6 : 0.08), d = Math.max(b.d * k + 0.06, life ? 1.2 : 0.2);
+  const w = b.w * k + (life ? 0.6 : 0.08), d = Math.max(b.d * k + 0.05, life ? 1.2 : 0.16);
   plate.scale.set(w, 1, d); plate.position.y = 0.003; plate.visible = !life || state.mode !== 'ar';
   shadow.scale.set(w * 1.5, 1, d * 2.2);
   handle.position.set(0, 0.012, d / 2 + 0.035); handle.visible = !state.demo;
@@ -153,8 +153,8 @@ function dock() {
 }
 function frameCamera() {
   const b = app.bounds, k = app.ft, h = b.h * k, w = b.w * k + panel.widthM + 0.1, cx = -(panel.widthM + 0.05) / 2;
-  const center = new THREE.Vector3(state.demo ? 0 : cx, h * 0.46, 0).applyQuaternion(stage.quaternion).add(stage.position);
-  const fov = THREE.MathUtils.degToRad(camera.fov), dist = Math.max(h * 1.42 / (2 * Math.tan(fov / 2)), (state.demo ? b.w * k * 1.25 : w * 1.12) / (2 * Math.tan(fov / 2) * camera.aspect));
+  const center = new THREE.Vector3(state.demo ? 0 : cx, h * (state.demo ? 0.5 : 0.46), 0).applyQuaternion(stage.quaternion).add(stage.position);
+  const fov = THREE.MathUtils.degToRad(camera.fov), dist = Math.max(h * (state.demo ? 1.3 : 1.42) / (2 * Math.tan(fov / 2)), (state.demo ? b.w * k * 1.2 : w * 1.12) / (2 * Math.tan(fov / 2) * camera.aspect));
   const dir = state.demo ? new THREE.Vector3(0.34, 0.14, 1).normalize() : new THREE.Vector3(0.1, 0.1, 1).normalize();
   controls.target.copy(center); camera.position.copy(center).addScaledVector(dir.applyQuaternion(stage.quaternion), dist); controls.update(); dock();
 }

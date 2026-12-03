@@ -26,7 +26,7 @@ export class Panel {
     };
   }
   // ---- content ----
-  add(item) { this.items.push(item); this.dirty = true; return this; }
+  add(item) { this.items.push(item); this.dirty = this.urgent = true; return this; }
   heading(text) { return this.add({ kind: 'heading', text, h: 40 }); }
   text(get, o = {}) { return this.add({ kind: 'text', get, h: o.h ?? 46, size: o.size ?? 30, color: o.color, lines: o.lines ?? 1 }); }
   tabs(options, get, set, o = {}) { return this.add({ kind: 'tabs', options, get, set, h: o.h ?? 64, cols: o.cols ?? options.length }); }
@@ -105,7 +105,12 @@ export class Panel {
       });
     }
   }
-  update() { if (this.dirty && this.mesh.visible) this.draw(); }
+  /** Redraw when needed. Changes that come from the scene (values that follow a drag) are drawn at most 8 times a second; using the panel itself is drawn at once. */
+  update() {
+    if (!this.dirty || !this.mesh.visible) return;
+    const now = performance.now();
+    if (this.urgent || this.hpx === undefined || now - (this.drawn ?? 0) > 125) { this.draw(); this.drawn = now; this.urgent = false; }
+  }
 
   // ---- interaction (u, v in 0..1 with v up, as three.js reports them) ----
   find(u, v) {
@@ -120,8 +125,8 @@ export class Panel {
     }
     return null;
   }
-  point(u, v) { const h = this.find(u, v); if (h?.it !== this.hot?.it || h?.i !== this.hot?.i) { this.hot = h; this.dirty = true; } }
-  setSlider(it, x) { const r = it.rect, f = Math.min(1, Math.max(0, (x - r.x - 20) / (r.w - 40))); let v = it.min + f * (it.max - it.min); if (it.step) v = Math.round(v / it.step) * it.step; if (v !== it.get()) { it.set(v); this.dirty = true; this.onChange?.(); } }
+  point(u, v) { const h = this.find(u, v); if (h?.it !== this.hot?.it || h?.i !== this.hot?.i) { this.hot = h; this.dirty = this.urgent = true; } }
+  setSlider(it, x) { const r = it.rect, f = Math.min(1, Math.max(0, (x - r.x - 20) / (r.w - 40))); let v = it.min + f * (it.max - it.min); if (it.step) v = Math.round(v / it.step) * it.step; if (v !== it.get()) { it.set(v); this.onChange?.(); this.dirty = this.urgent = true; } }
   press(u, v) {
     const h = this.find(u, v); this.active = h; if (!h) return;
     const it = h.it;
@@ -131,10 +136,10 @@ export class Panel {
     else if (it.kind === 'slider') this.setSlider(it, h.x);
     else if (it.kind === 'button') it.onClick();
     else if (it.kind === 'buttons') it.list[h.i].onClick();
-    this.dirty = true; this.onChange?.();
+    this.onChange?.(); this.dirty = this.urgent = true;
   }
   drag(u) { if (this.active?.it.kind === 'slider') this.setSlider(this.active.it, u * this.w); }
-  release() { this.active = null; this.dirty = true; }
+  release() { this.active = null; this.dirty = this.urgent = true; }
   uvOf(p) {
     const plane = (this._plane ??= new THREE.Plane()), n = new THREE.Vector3(0, 0, 1).transformDirection(this.mesh.matrixWorld), o = this.mesh.getWorldPosition(new THREE.Vector3());
     plane.setFromNormalAndCoplanarPoint(n, o);

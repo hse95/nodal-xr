@@ -73,7 +73,7 @@ export default {
       maxM.visible = S.show.moment; maxD.visible = S.show.deflected;
       const pm = view.ribbonPoint('M', ex.M.x / L, ex.M.value);
       maxM.set(`$M_{max}$ = ${fmt(ex.M.value)} kip·ft`).at(ctx.root, pm.x, pm.y, 0, 0, Math.sign(ex.M.value || 1) * 1.05);
-      maxD.set(`$δ_{max}$ = ${fmt(ex.D.value)} in`).at(ctx.root, ex.D.x, ex.D.dy * k - 2.0, 0);
+      maxD.set(`$δ_{max}$ = ${fmt(ex.D.value)} in`).at(ctx.root, ex.D.x, Math.min(ex.D.dy * k - 2.0, -3.5), 0);
       for (const t of tags) t.l.visible = S.show[t.key === 'V' ? 'shear' : 'moment'];
     }
     rebuildSupports();

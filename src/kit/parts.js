@@ -119,9 +119,12 @@ export function supportSymbol(type, size = 1, depth = 1) {
     const r = size * 0.17;
     for (const x of [-0.36, 0.36]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, depth, 16).rotateX(Math.PI / 2), dark); c.position.set(x * size, -size - r, 0); g.add(c); }
     plate.position.y = -size - 2 * r - size * 0.07;
-  } else plate.position.y = -size - size * 0.07;
+  } else {
+    // A pin stands on a block as tall as a roller's wheels, so pins and rollers under one beam reach the same surface.
+    const h = size * 0.48; plate.geometry = new THREE.BoxGeometry(size * 1.9, h, depth * 1.25); plate.position.y = -size - h / 2;
+  }
   g.add(plate);
-  g.userData.bottom = plate.position.y - size * 0.07;
+  g.userData.bottom = -size * 1.48;
   return g;
 }
 /** A fixed support that can face any way: the wall block sits on the -n side given by angle (radians, 0 = wall to the left). */

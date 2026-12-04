@@ -110,10 +110,19 @@ export class LoadHandle {
 }
 
 /** Support symbols for a list of { x, y, type, angle? } with reaction arrows and value cards. */
+/** How far below a beam's axis the surface is that its pin and roller symbols stand on. */
+export const seatHeight = (size = 1.25, drop = 0.75) => drop + size * 1.48;
+
 export class Supports {
-  constructor(ctx, list, { size = 1.25, depth = 1.0, short = false } = {}) {
-    this.ctx = ctx; this.short = short; this.items = list.map(s => {
+  /**
+   * seat: the structure stands on a surface this far below its support nodes (the table, or the floor). The reactions
+   * are then drawn in front of the supports, standing on that surface, with their values in front of them.
+   */
+  constructor(ctx, list, { size = 1.25, depth = 1.0, short = false, seat = null } = {}) {
+    this.ctx = ctx; this.short = short; this.seat = seat; this.items = list.map(s => {
       const g = supportSymbol(s.type, size, depth); if (s.type === 'fixed') fixedAt(g, s.angle ?? 0);
+      // A wall at the end of a beam goes down to the surface the beam's other supports stand on.
+      if (s.type === 'fixed' && seat != null && Math.abs(Math.sin(s.angle ?? 0)) < 0.5) { const wall = g.children[0], top = size * 1.1, flip = Math.cos(s.angle ?? 0) < 0 ? -1 : 1; wall.geometry = new THREE.BoxGeometry(size * 0.5, top + seat, depth * 1.5); wall.position.y = flip * (top - seat) / 2; }
       g.position.set(s.x, s.y - (s.type === 'fixed' ? 0 : (s.drop ?? 0.75)), 0); ctx.root.add(g);
       const it = { ...s, g, size, ry: new Arrow(C.reaction, 0.11), rx: new Arrow(C.reaction, 0.11), arc: new Strip(26, C.reaction, 0.13), arcHead: new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.62, 14), flat(C.reaction)), label: ctx.label({ accent: C.reaction }) };
       ctx.root.add(it.ry, it.rx, it.arc, it.arcHead);
@@ -123,6 +132,8 @@ export class Supports {
   /** reactions: [{ Rx, Ry, M }] in the same order. */
   /** lifted: write the values beside the base, above the ground (for life-size, where the floor hides what is below). */
   update(reactions, show = true, lifted = false) {
+    for (const it of this.items) for (const q of [it.ry, it.rx]) q.position.z = 0;
+    if (this.seat != null && !lifted) return this.front(reactions, show);
     this.items.forEach((it, i) => {
       const r = reactions?.[i], on = show && !!r; it.ry.visible = it.rx.visible = it.arc.visible = it.arcHead.visible = false; it.label.visible = on;
       if (!on) return;
@@ -140,8 +151,31 @@ export class Supports {
       it.label.set(lines.join('\n') || '$R$ = 0').at(this.ctx.root, it.x + (it.labelAt?.x ?? 0), y0 - len + (it.labelAt?.y ?? 0), 0, 0, -(0.75 + 0.42 * (lines.length - 1)));
     });
   }
+  /** Reactions for a structure that stands on a surface: arrows in front of each support, values in front of the arrows. */
+  front(reactions, show) {
+    const zf = 1.3, len = 2.1;
+    this.items.forEach((it, i) => {
+      const r = reactions?.[i], on = show && !!r; it.ry.visible = it.rx.visible = it.arc.visible = it.arcHead.visible = false; it.label.visible = on;
+      if (!on) return;
+      const yg = it.y - this.seat, lines = [];
+      if (Math.abs(r.Ry) > 5e-4) { it.ry.position.z = zf; if (r.Ry > 0) it.ry.set(it.x, yg + 0.05, it.x, yg + len); else it.ry.set(it.x, yg + len, it.x, yg + 0.05); lines.push(this.short ? `${fmt(r.Ry)} kip` : `$R_y$ = ${fmt(r.Ry)} kip`); }
+      if (Math.abs(r.Rx) > 5e-4) { const side = it.side ?? -1, x0 = it.x + side * 0.9, ya = yg + 0.35; it.rx.position.z = zf; if (r.Rx * side < 0) it.rx.set(x0 + side * len, ya, x0, ya); else it.rx.set(x0, ya, x0 + side * len, ya); lines.push(`$R_x$ = ${fmt(r.Rx)} kip`); }
+      if (it.type === 'fixed' && Math.abs(r.M) > 5e-4) {
+        const ccw = r.M > 0, cx = it.x + (it.arcAt?.x ?? 0), cy = it.y + (it.arcAt?.y ?? 0), R = 1.5, a0 = (it.arcAngle ?? Math.PI * 0.6), a1 = a0 + Math.PI * 1.15, pts = arcPoints(cx, cy, R, a0, a1, 25);
+        it.arc.update(pts); it.arc.visible = it.arcHead.visible = true;
+        const e = ccw ? pts[pts.length - 1] : pts[0], ang = ccw ? a1 : a0; it.arcHead.position.set(e.x, e.y, 0); it.arcHead.rotation.z = ang + (ccw ? 0 : Math.PI);
+        lines.push(`$M$ = ${fmt(r.M)} kip·ft`);
+      }
+      it.label.anchorSide = 'center';
+      // The card stands on the surface in front of the arrow (its lower edge at the surface, so the table never hides part of it).
+      it.label.set(lines.join('\n') || '$R$ = 0').at(this.ctx.root, it.x + (it.labelAt?.x ?? 0), yg + 0.05, zf + 1.3, 0, 0.55);
+    });
+  }
   dispose() { for (const it of this.items) { it.g.removeFromParent(); it.ry.removeFromParent(); it.rx.removeFromParent(); it.arc.removeFromParent(); it.arcHead.removeFromParent(); it.label.dispose(); } }
 }
+
+/** The largest multiplier at which a beam's drawn deflection still clears the surface it stands on (room, in ft, for dy in inches). */
+export const clearEx = (wanted, dyInches, room) => (Math.abs(dyInches) > 1e-9 ? Math.min(wanted, 12 * room / Math.abs(dyInches)) : wanted);
 
 /** A uniform load drawn as a row of small arrows under a line. set(w) scales its height. */
 export class UdlArrows extends THREE.Group {

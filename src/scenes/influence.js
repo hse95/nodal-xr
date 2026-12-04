@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { C, fmt, css } from '../kit/theme.js';
 import { influenceLine, influenceOrdinate, muellerBreslau } from '../solver/frame.js';
 import { Strip, Band, flat, mat } from '../kit/parts.js';
-import { MemberView, LoadHandle, Supports } from './common.js';
+import { MemberView, LoadHandle, Supports, seatHeight } from './common.js';
 
 const E = 29000, I = 800, N = 120;
 export const BEAMS = {
@@ -31,13 +31,14 @@ export default {
     let b, view, sup, handle, il, mbData, lane, mbLane, dot, valueLabel, cKnob, cLabel, tag, mbTag, hinge;
     const api = { bounds: { w: 30, h: 20, d: 3 }, state: S };
     const resp = () => responsesOf(S.beam).find(r => r.id === S.resp) ?? responsesOf(S.beam)[0];
-    const Y_IL = -7.0, Y_MB = -15.6;
+    // The beam stands on the table; the influence line is drawn above it, and the Müller-Breslau shape above that.
+    const SEAT = seatHeight(1.15), Y_IL = 9.6, Y_MB = 18.2;
     function build() {
       ctx.reset(); b = BEAMS[S.beam]; if (!responsesOf(S.beam).some(r => r.id === S.resp)) S.resp = 'M';
-      const y0 = S.mb ? Y_MB - 4.4 : Y_IL - 4.6; ctx.root.position.set(-(b.L - 5.5) / 2, -y0, 0); api.bounds = { w: b.L + 14.5, h: 6.4 - y0, d: 3 };
+      ctx.root.position.set(-(b.L - 5.5) / 2, SEAT, -1.0); api.bounds = { w: b.L + 14.5, h: SEAT + (S.mb ? Y_MB + 4.6 : Y_IL + 4.8), d: 4.6 };
       view = new MemberView(ctx.root, { a: { x: 0, y: 0 }, b: { x: b.L, y: 0 } }); view.draw(() => ({ dx: 0, dy: 0 }), [0, 1], { show: { deflected: false } });
-      sup = new Supports(ctx, b.supports.map(s => ({ x: s.x, y: 0, type: s.type })), { size: 1.15 }); sup.update(null, false);
-      b.supports.forEach((s, i) => { const l = ctx.label({ plain: true, size: 0.9, weight: 600 }); l.set(`$${b.names[i]}$`).at(ctx.root, s.x, -3.4, 0); });
+      sup = new Supports(ctx, b.supports.map(s => ({ x: s.x, y: 0, type: s.type })), { size: 1.15, seat: SEAT }); sup.update(null, false);
+      b.supports.forEach((s, i) => { const l = ctx.label({ plain: true, size: 0.9, weight: 600 }); l.set(`$${b.names[i]}$`).at(ctx.root, s.x, -SEAT + 0.05, 1.9, 0, 0.55); });
       const r = resp(), color = r.color;
       lane = { base: new Strip(2, 0x7b8494, 0.035), faint: new Strip(N + 4, color, 0.045, { transparent: true, opacity: 0.28 }), band: new Band(N + 4, color, 0.3), curve: new Strip(N + 4, color, 0.11) };
       lane.base.update([{ x: 0, y: Y_IL }, { x: b.L, y: Y_IL }]); ctx.root.add(lane.base, lane.faint, lane.band, lane.curve);

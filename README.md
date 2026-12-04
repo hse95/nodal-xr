@@ -34,7 +34,9 @@ Units are kip, ft and in. E = 29,000 ksi.
 4. The model appears at once, about 75 cm in front of you. If the headset has scanned the room and there is a table
    within reach, the model moves onto it. Nothing has to be placed by hand. The model then stays where it
    is, fixed to the room.
-5. Turn your head to the left for the **options** and to the right for a short guide, **How to use it**. Both stay
+5. The structure stands on the table (or the floor, in life-size): the beam on its supports, the frame on its
+   bases. The shear and moment diagrams are drawn above it, and the reactions in front of the supports.
+6. Turn your head to the left for the **options** and to the right for a short guide, **How to use it**. Both stay
    within reach: if you walk away or turn around, they follow after a moment.
 
 ![The virtual lab: the options panel on the left, the model on the bench, the guide card on the right](docs/media/headset.png)
@@ -43,6 +45,14 @@ Units are kip, ft and in. E = 29,000 ksi.
 
 **Bring model here** (on the options panel, in the hand menu, or the A or X button) puts the model where you are
 looking: on a table or the floor if the headset can see one, otherwise straight in front of you.
+
+**Find my table** (on the options panel, in passthrough) puts the model on the real table in front of you. It needs
+the headset's room scan; if there is none yet, the headset is asked to start one. Without a scan you can still set
+the model on a table by eye: grab the dark bar in front of it (with a controller, the thumbstick raises and lowers it).
+
+**The panels can be moved.** Each has a dark bar under it. Grab the bar and put the panel where you like; it stays
+there. A panel you have not moved keeps following you. **Bring panels here** in the hand menu lays both out beside
+you again.
 
 **If you cannot see the model**, wait three seconds: a line in front of you says where it is (for example "The
 model is behind you") and how to bring it back.
@@ -70,7 +80,9 @@ try in the current scene. Handles that can be grabbed pulse until you have grabb
 | Use a button, tab or slider | Point and pinch, or touch it with a fingertip | Point and pull the trigger | Click |
 | Slide a load, or the section C | Pinch the orange ball and move | Point at the ball, hold the trigger and move | Drag the ball |
 | Change the size of a load | While holding it, pinch with the other hand and pull apart | Thumbstick up or down while holding it | Mouse wheel over the ball, or the slider |
-| Move the model | Pinch the dark bar in front of it | Trigger on the dark bar | Drag the dark bar |
+| Move the model | Pinch the dark bar in front of it | Trigger on the dark bar; thumbstick up or down raises or lowers it | Drag the dark bar |
+| Move a panel | Pinch the dark bar under it | Trigger on the dark bar under it; thumbstick pushes it away or pulls it closer | Drag the dark bar under it |
+| Bring the panels back | **Bring panels here** in the hand menu | same (B or Y opens the hand menu) | (not needed) |
 | Bring the model to you | **Bring model here** | A or X, or **Bring model here** | **Bring model here** |
 | Turn or scale the model | Pinch empty space with both hands | Thumbstick left or right, up or down | Drag empty space to look around |
 | Small menu at your hand | Look at your palm | Press B or Y | (not needed) |

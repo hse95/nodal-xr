@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { C, fmt, css } from '../kit/theme.js';
 import { solveBeam, beamIndeterminacy, reactionCount } from '../solver/frame.js';
 import { flat } from '../kit/parts.js';
-import { MemberView, LoadHandle, Supports, UdlArrows } from './common.js';
+import { MemberView, LoadHandle, Supports, UdlArrows, seatHeight, clearEx } from './common.js';
 
 const E = 29000, I = 800, L = 30;
 export const SLOTS = [0, 7.5, 15, 22.5, 30];
@@ -28,8 +28,9 @@ export default {
   create(ctx) {
     const S = { types: ['pin', null, null, null, 'roller'], prev: null, w: 2, P: 10, px: 11, exaggeration: 20, show: { deflected: true, shear: false, moment: true, reactions: true, ghost: true }, dirty: true };
     const api = { bounds: { w: L + 9, h: 26, d: 3 }, state: S };
-    const Y0 = -17.6; ctx.root.position.set(-(L - 3) / 2, -Y0, 0); api.bounds = { w: L + 14, h: 12.6 - Y0, d: 3 };
-    const view = new MemberView(ctx.root, { a: { x: 0, y: 0 }, b: { x: L, y: 0 }, lanes: { V: { offset: 7.4, scale: 0.06, side: -1 }, M: { offset: 13.4, scale: 0.019, side: -1 } } });
+    // The beam stands on the table on its supports; the loads, then the shear and the moment diagrams, are above it.
+    const SEAT = seatHeight(1.15), TOP = 27.4; ctx.root.position.set(-(L - 3) / 2, SEAT, -1.0); api.bounds = { w: L + 14, h: TOP + SEAT, d: 4.8 };
+    const view = new MemberView(ctx.root, { a: { x: 0, y: 0 }, b: { x: L, y: 0 }, lanes: { V: { offset: 10.4, scale: 0.06, side: 1 }, M: { offset: 18.2, scale: 0.019, side: 1 } } });
     const udl = new UdlArrows(0, L, 0.8); ctx.root.add(udl);
     const handle = new LoadHandle(ctx, { path: [{ a: view.a, b: view.b, n: view.n, half: 0.75 }], length: 4.6, hint: '', onMove: (i, s) => { S.px = Math.round(s * L * 4) / 4; S.dirty = true; }, onAmount: (steps, ratio) => { S.P = Math.min(30, Math.max(0, Math.round((S.P * ratio + steps) * 2) / 2)); S.dirty = true; ctx.changed(); } });
     const head = ctx.label({ size: 1.2, accent: C.accent, anchor: 'left' }), maxM = ctx.label({ accent: C.moment }), maxD = ctx.label({ accent: C.deflected }), wLabel = ctx.label({ plain: true, size: 0.85, anchor: 'left' });
@@ -55,7 +56,7 @@ export default {
     function rebuildSupports() {
       sup?.dispose();
       const list = SLOTS.map((x, i) => ({ x, y: 0, type: S.types[i], ...(S.types[i] === 'fixed' ? { angle: i === 0 ? 0 : Math.PI, arcAt: { x: i === 0 ? -1.2 : 1.2, y: 0 }, arcAngle: i === 0 ? Math.PI * 0.45 : -Math.PI * 0.55, below: 3.1 } : {}) })).filter(s => s.type);
-      sup = new Supports(ctx, list, { size: 1.15, short: true });
+      sup = new Supports(ctx, list, { size: 1.15, short: true, seat: SEAT });
       pads.forEach((p, i) => { p.ring.visible = !S.types[i]; });
     }
     const loads = () => [...(S.w > 0 ? [{ type: 'udl', w: S.w }] : []), ...(S.P > 0 ? [{ type: 'point', x: S.px, P: S.P }] : [])];
@@ -63,22 +64,23 @@ export default {
       const info = S.info = describe(S.types), r = S.result = info.stable ? solveBeam(beamFor(S.types), loads()) : null;
       udl.set(S.w * 0.8); wLabel.visible = S.w > 0; wLabel.set(`$w$ = ${fmt(S.w)} kip/ft`).at(ctx.root, L + 0.6, 0.8 + S.w * 0.8, 0);
       handle.group.visible = S.P > 0; if (handle.label) handle.label.visible = S.P > 0; handle.set(0, S.px / L, S.P);
-      head.set(r ? `${info.text}\n$r$ − 3 = ${info.reactions} − 3 = ${info.degree}` : `${info.text}\nadd or change a support`, r ? C.accent : 0xdc2626).at(ctx.root, 0, 10.9, 0);
+      head.set(r ? `${info.text}\n$r$ − 3 = ${info.reactions} − 3 = ${info.degree}` : `${info.text}\nadd or change a support`, r ? C.accent : 0xdc2626).at(ctx.root, -7.6, TOP - 1.6, 0);
       const sample = res => (s, side) => res.at(s * L, side), breaks = res => res.breaksX().map(x => x / L);
       if (!r) {
         view.draw(() => ({ dx: 0, dy: 0, V: 0, M: 0 }), [0, 1], { show: { deflected: false, shear: false, moment: false } }); view.ghost(null); sup.update(null, false);
         maxM.visible = maxD.visible = ghostTag.visible = false; for (const t of tags) t.l.visible = false; return;
       }
-      view.draw(sample(r), breaks(r), { exaggeration: S.exaggeration, show: S.show });
+      const ex = S.extremes = r.extremes(), was = S.shown, shown = S.shown = clearEx(S.exaggeration, ex.D.dy, SEAT - 1.0);
+      if (Math.round(was ?? -1) !== Math.round(shown)) ctx.changed();
+      view.draw(sample(r), breaks(r), { exaggeration: shown, show: S.show });
       sup.update(r.reactions, S.show.reactions);
       const g = S.show.ghost && S.prev && describe(S.prev).stable && S.prev.join() !== S.types.join() ? solveBeam(beamFor(S.prev), loads()) : null;
-      view.ghost(g ? sample(g) : null, g ? breaks(g) : [0, 1], { exaggeration: S.exaggeration, show: S.show });
+      view.ghost(g ? sample(g) : null, g ? breaks(g) : [0, 1], { exaggeration: g ? clearEx(shown, g.extremes().D.dy, SEAT - 1.0) : shown, show: S.show });
       ghostTag.visible = !!g && S.show.moment; if (g) { const e = g.extremes().M, p = view.ribbonPoint('M', e.x / L, e.value); ghostTag.at(ctx.root, p.x + 0.4, p.y, 0); S.ghostM = e.value; }
-      const ex = S.extremes = r.extremes(), k = S.exaggeration / 12;
       maxM.visible = S.show.moment; maxD.visible = S.show.deflected;
       const pm = view.ribbonPoint('M', ex.M.x / L, ex.M.value);
       maxM.set(`$M_{max}$ = ${fmt(ex.M.value)} kip·ft`).at(ctx.root, pm.x, pm.y, 0, 0, Math.sign(ex.M.value || 1) * 1.05);
-      maxD.set(`$δ_{max}$ = ${fmt(ex.D.value)} in`).at(ctx.root, ex.D.x, Math.min(ex.D.dy * k - 2.0, -3.5), 0);
+      maxD.set(`$δ_{max}$ = ${fmt(ex.D.value)} in`).at(ctx.root, ex.D.x, -SEAT + 0.05, 0.9, 0, 0.55);
       for (const t of tags) t.l.visible = S.show[t.key === 'V' ? 'shear' : 'moment'];
     }
     rebuildSupports();
@@ -88,7 +90,7 @@ export default {
         panel.text(() => (S.info?.stable ? `Reactions $r$ = ${S.info.reactions}, equations = 3` : 'Tap a ring under the beam to add a support'), { size: 22, color: C.muted, h: 32 });
         panel.slider('Uniform load $w$', () => S.w, v => { S.w = v; S.dirty = true; }, { min: 0, max: 4, step: 0.25, format: v => `${fmt(v)} kip/ft` }).tip('The load spread along the whole beam.');
         panel.slider('Point load $P$', () => S.P, v => { S.P = v; S.dirty = true; }, { min: 0, max: 30, step: 0.5, format: v => `${fmt(v)} kip` }).tip('The single load. Grab its orange ball to slide it along the beam.');
-        panel.slider('Deflection shown', () => S.exaggeration, v => { S.exaggeration = v; S.dirty = true; }, { min: 1, max: 150, step: 1, format: v => `×${v.toFixed(0)}` }).tip('Multiplies the deflection in the picture only; the numbers stay real.');
+        panel.slider('Deflection shown', () => S.exaggeration, v => { S.exaggeration = v; S.dirty = true; }, { min: 1, max: 150, step: 1, format: v => (S.shown < v - 0.5 ? `×${S.shown.toFixed(0)} (to the table)` : `×${v.toFixed(0)}`) }).tip('Multiplies the deflection in the picture only; the numbers stay real. The beam is never drawn through the table.');
         const chip = (key, label, color) => ({ label, color: css(color), get: () => S.show[key], set: v => { S.show[key] = v; S.dirty = true; } });
         const what = ['Show or hide the shear diagram (teal).', 'Show or hide the moment diagram (pink).', 'Show or hide the reactions (purple).', 'Show or hide the previous arrangement as gray lines, for comparison.'];
         panel.toggles([chip('shear', 'Shear', C.shear), chip('moment', 'Moment', C.moment)]).tip(h => what[h?.i ?? 0]);

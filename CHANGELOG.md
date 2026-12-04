@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.0
+
+- **The structure stands on the table.** Beams rest on their supports on the table top and the frame on its bases
+  (they used to float, with the diagrams under them). Shear and moment diagrams, and the influence line, are now
+  above the structure. Reactions are drawn in front of the supports, with their values standing on the table.
+  A beam's drawn deflection stops short of the table, and the slider says so when it does.
+- **Panels can be moved.** A dark bar under the options panel and the guide: grab it and put the panel anywhere.
+  It stays there. "Bring panels here" in the hand menu lays them out beside the viewer again.
+- **Find my table** (passthrough): puts the model on the real table in front of the viewer, and asks the headset
+  to scan the room if it has not done so.
+- The model can be raised and lowered: thumbstick while holding its dark bar.
+- New pictures and animations in the README.
+
 ## 0.2.1
 
 The tabletop model could end up out of sight. Four ways that could happen are closed, and the app now says where

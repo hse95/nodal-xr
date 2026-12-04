@@ -12,7 +12,7 @@ import { SOLVER_VERSION } from './solver/frame.js';
 import { runBenchmarks } from './solver/benchmarks.js';
 import { SCENES } from './scenes/index.js';
 
-export const VERSION = '0.2.1';
+export const VERSION = '0.3.0';
 const CREDIT = 'Built by Sam Smith at K-State (email me for feedback: samsmith@ksu.edu)';
 const params = new URLSearchParams(location.search);
 const TABLE_H = 0.74, TABLE_Z = -0.75, FT = 0.3048;
@@ -113,17 +113,19 @@ const TIPS = {
 };
 function buildPanels() {
   panel.items = []; panel.title = 'Nodal XR'; panel.subtitle = () => app.def.hint[0].toUpperCase() + app.def.hint.slice(1);
-  panel.hints = () => (inputKind() === 'mouse' ? 'Point at a control to see what it does.' : 'Point at a control to see what it does. Pinch or pull the trigger to use it.');
+  panel.hints = () => (inputKind() === 'mouse' ? 'Point at a control to see what it does. Drag the dark bar below to move this panel.' : 'Point at a control to see what it does. Grab the dark bar below to move this panel.');
   panel.heading('1 · Choose a scene').tabs(sceneTabs(), () => state.scene, pick, { cols: 2, h: 58 }).tip(TIPS.scene);
   panel.heading(`2 · ${app.def.title}`);
   app.current.controls?.(panel);
   panel.heading('3 · View');
   panel.tabs([{ value: 'table', label: 'Tabletop' }, { value: 'life', label: 'Life-size' }], () => state.size, setSize, { h: 54 }).tip(TIPS.size);
   panel.buttons([{ label: 'Bring model here', onClick: () => bringHere() }, { label: 'How to use it', on: () => state.tips, onClick: () => setTips(!state.tips) }]).tip(TIPS.view);
+  panel.button('Find my table', () => findTable()).tip('Puts the model on the real table in front of you. If the headset has not scanned the room yet, it asks to scan it first.').when(() => state.mode === 'ar' && state.size === 'table');
   panel.buttons([{ label: 'Photo mode', on: () => state.demo, onClick: () => setDemo(!state.demo) }, { label: 'About', on: () => state.about, onClick: () => { state.about = !state.about; about.mesh.visible = state.about; dock(); } }]).tip(TIPS.more);
   wrist.items = []; wrist.heading('Scene').tabs(sceneTabs(), () => state.scene, pick, { cols: 2, h: 62 });
   wrist.tabs([{ value: 'table', label: 'Tabletop' }, { value: 'life', label: 'Life-size' }], () => state.size, setSize, { h: 58 });
-  wrist.buttons([{ label: 'Bring model here', onClick: () => bringHere() }, { label: 'How to use it', on: () => state.tips, onClick: () => setTips(!state.tips) }]);
+  wrist.buttons([{ label: 'Bring model here', onClick: () => bringHere() }, { label: 'Bring panels here', onClick: () => bringCards() }]);
+  wrist.buttons([{ label: 'How to use it', on: () => state.tips, onClick: () => setTips(!state.tips) }]);
   buildTips(); panel.refresh(); wrist.refresh(); panel.urgent = wrist.urgent = true;
 }
 /** Which kind of pointer is in use right now: 'hand', 'controller' or 'mouse'. */
@@ -133,9 +135,9 @@ function buildTips() {
   const kind = inputKind(); tips.kind = kind; tips.items = [];
   tips.subtitle = kind === 'hand' ? 'With your hands' : kind === 'controller' ? 'With the controllers' : 'With the mouse';
   const basics = {
-    hand: ['Pinch = touch thumb and index finger together', 'Press a button: point at it and pinch,', '   or touch it with a fingertip', 'Grab: pinch the orange ball, move, let go', 'Menu anywhere: look at your palm', 'Resize or turn the model: pinch empty', '   space with both hands and pull or twist'],
-    controller: ['Press a button: point at it, pull the trigger', 'Grab: point at the orange ball, hold the', '   trigger, move, let go', 'Thumbstick: turn and resize the model', 'A or X button: bring the model in front of you', 'B or Y button: a small menu at your hand'],
-    mouse: ['Click the buttons on the panel', 'Drag the orange ball to move a load', 'Drag anywhere else to look around', 'Scroll to zoom', 'Open this page in a Meta Quest 3', '   browser to step inside'],
+    hand: ['Pinch = touch thumb and index finger together', 'Press a button: point at it and pinch,', '   or touch it with a fingertip', 'Grab: pinch the orange ball, move, let go', 'Move a panel or the model: pinch its dark bar', 'Menu anywhere: look at your palm', 'Resize or turn the model: pinch empty', '   space with both hands and pull or twist'],
+    controller: ['Press a button: point at it, pull the trigger', 'Grab: point at the orange ball, hold the', '   trigger, move, let go', 'Move a panel or the model: grab its dark bar', '   (thumbstick: nearer or farther, up or down)', 'Thumbstick alone: turn and resize the model', 'A or X button: bring the model in front of you', 'B or Y button: a small menu at your hand'],
+    mouse: ['Click the buttons on the panel', 'Drag the orange ball to move a load', 'Drag a dark bar to move a panel or the model', 'Drag anywhere else to look around', 'Scroll to zoom', 'Open this page in a Meta Quest 3', '   browser to step inside'],
   }[kind];
   tips.heading('The basics').text(() => basics.map(t => (t.startsWith('   ') ? '  ' + t : '•  ' + t)).join('\n'), { size: 24, lines: basics.length, h: 34 });
   tips.heading('Try this').text(() => app.def.steps.map((t, i) => `${i + 1}.  ${t}`).join('\n'), { size: 24, lines: app.def.steps.length, h: 34 });
@@ -179,31 +181,65 @@ const goal = { panel: { p: new THREE.Vector3(), q: new THREE.Quaternion() }, tip
 function dock(snap = false, force = false) {
   panel.update(); about.update(); tips.update();
   const head = viewer(new THREE.Vector3()), ph = panel.heightM ?? 0.3, th = tips.heightM ?? 0.3, xr = renderer.xr.isPresenting;
-  const face = (g, tilt) => { const yaw = Math.atan2(head.x - g.p.x, head.z - g.p.z); g.q.setFromEuler(new THREE.Euler(tilt ?? -Math.atan2(head.y - g.p.y, Math.hypot(head.x - g.p.x, head.z - g.p.z)) * 0.8, yaw, 0, 'YXZ')); };
+  // A card the user has moved by its bar stays exactly where they put it.
+  const free = card => !card.placed, P = goal.panel, T = goal.tips;
   if (!xr) {
     const x = app.plate.w / 2 + 0.06;
-    goal.panel.p.set(-x - panel.widthM / 2, ph / 2 + 0.03, app.plate.d / 2 * 0.2).applyQuaternion(stage.quaternion).add(stage.position);
-    goal.tips.p.set(x + tips.widthM / 2, th / 2 + 0.03, app.plate.d / 2 * 0.2).applyQuaternion(stage.quaternion).add(stage.position);
-    face(goal.panel, -0.2); face(goal.tips, -0.2); snap = true;
+    if (free(panel)) { P.p.set(-x - panel.widthM / 2, ph / 2 + 0.03, app.plate.d / 2 * 0.2).applyQuaternion(stage.quaternion).add(stage.position); faceCard(P, head, -0.2); }
+    if (free(tips)) { T.p.set(x + tips.widthM / 2, th / 2 + 0.03, app.plate.d / 2 * 0.2).applyQuaternion(stage.quaternion).add(stage.position); faceCard(T, head, -0.2); }
+    snap = true;
   } else {
     const gaze = camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize(), to = new THREE.Vector3().copy(stage.position).sub(head).setY(0), dist = to.length(); to.normalize();
     const front = dist > 0.2 && dist < 2.2 && to.dot(gaze) > 0.3 ? to : gaze, A = 0.96, R = 0.68;      // 55 degrees to each side, within arm's reach
-    const put = (g, a, h) => { g.p.copy(front).applyAxisAngle(UP, a).multiplyScalar(R).add(head); g.p.y = Math.max(0.25 + h / 2, head.y - 0.26); face(g); };
+    const put = (g, a, h) => { g.p.copy(front).applyAxisAngle(UP, a).multiplyScalar(R).add(head); g.p.y = Math.max(0.25 + h / 2, head.y - 0.26); faceCard(g, head); };
     // Cards that are already within reach and in sight stay where they are (a card must not slide away from under a pointer
     // because a button on it was pressed); they are laid out afresh when the model is placed or the viewer has moved on.
     const near = g => { const d = v2.copy(g.p).sub(head); return d.length() < 1.15 && d.setY(0).normalize().dot(gaze) > 0.2; };
-    if (force || snap || app.snap || !app.docked || !near(goal.panel)) { put(goal.panel, A, ph); put(goal.tips, -A, th); app.docked = { head: head.clone(), at: performance.now(), away: 0 }; }
-    else { goal.panel.p.y = Math.max(0.25 + ph / 2, goal.panel.p.y); goal.tips.p.y = Math.max(0.25 + th / 2, goal.tips.p.y); face(goal.panel); face(goal.tips); }
+    const lead = free(panel) ? P : T;
+    if (force || snap || app.snap || !app.docked || !near(lead)) { if (free(panel)) put(P, A, ph); if (free(tips)) put(T, -A, th); app.docked = { head: head.clone(), at: performance.now(), away: 0 }; }
+    else { if (free(panel)) { P.p.y = Math.max(0.25 + ph / 2, P.p.y); faceCard(P, head); } if (free(tips)) { T.p.y = Math.max(0.25 + th / 2, T.p.y); faceCard(T, head); } }
   }
   if (snap || app.snap) { app.snap = false; settle(1); }
   panel.target.enabled = panel.mesh.visible && !state.about; tips.target.enabled = tips.mesh.visible;
 }
+/** Turn a card toward the viewer (tilt given, or tilted back so that it faces the eyes). */
+function faceCard(g, head, tilt) { const yaw = Math.atan2(head.x - g.p.x, head.z - g.p.z); g.q.setFromEuler(new THREE.Euler(tilt ?? -Math.atan2(head.y - g.p.y, Math.hypot(head.x - g.p.x, head.z - g.p.z)) * 0.8, yaw, 0, 'YXZ')); }
 /** Move the cards toward where they should be (k = 1: at once). */
 function settle(k) {
   panel.mesh.position.lerp(goal.panel.p, k); panel.mesh.quaternion.slerp(goal.panel.q, k); tips.mesh.position.lerp(goal.tips.p, k); tips.mesh.quaternion.slerp(goal.tips.q, k);
   about.mesh.position.copy(panel.mesh.position).add(v2.set(0, 0, 0.012).applyQuaternion(panel.mesh.quaternion)); about.mesh.position.y += ((about.heightM ?? 0.3) - (panel.heightM ?? 0.3)) / 2; about.mesh.quaternion.copy(panel.mesh.quaternion); about.mesh.renderOrder = 12;
-  statsLabel.world.copy(panel.mesh.position).add(v2.set(0, -(panel.heightM ?? 0.3) / 2 - 0.022, 0).applyQuaternion(panel.mesh.quaternion));
+  statsLabel.world.copy(panel.mesh.position).add(v2.set(0, -(panel.heightM ?? 0.3) / 2 - 0.062, 0).applyQuaternion(panel.mesh.quaternion));
+  for (const g of grips) { g.bar.visible = g.card.mesh.visible; g.target.enabled = g.bar.visible; g.bar.position.copy(g.card.mesh.position).add(v2.set(0, -(g.card.heightM ?? 0.3) / 2 - GRIP_GAP, 0).applyQuaternion(g.card.mesh.quaternion)); g.bar.quaternion.copy(g.card.mesh.quaternion); }
 }
+// ---- moving the cards ---------------------------------------------------------------------------------------------------
+// Under each card is a dark bar, like the one in front of the model. Grab it and the card goes where the hand or the ray goes,
+// turned toward the viewer. It then stays there, until "Bring panels here" lays the cards out beside the viewer again.
+const GRIP_GAP = 0.024;
+const grips = [[panel, goal.panel], [tips, goal.tips]].map(([card, g]) => {
+  const bar = new THREE.Mesh(new THREE.CapsuleGeometry(0.008, 0.13, 6, 16).rotateZ(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x2b303a, roughness: 0.5 })); scene.add(bar);
+  const grip = { card, bar, held: false, near: false, dist: 0.7 };
+  grip.target = input.add({
+    object: bar, priority: 6, nearRadius: 0.06, cursor: 'grab', name: 'card', grab: () => bar.getWorldPosition(new THREE.Vector3()),
+    hover(on) { bar.material.color.set(on || grip.held ? 0x2563eb : 0x2b303a); bar.scale.setScalar(on || grip.held ? 1.25 : 1); },
+    down(p) {
+      const at = bar.getWorldPosition(new THREE.Vector3()); grip.held = true; grip.near = p.mode === 'near';
+      grip.dist = p.ray.origin.distanceTo(at); controls.enabled = false; return true;
+    },
+    move(p) {
+      const at = grip.near ? v1.copy(p.nearPoint) : p.ray.at(grip.dist, v1);
+      // The bar goes to the hand or the ray; the card stands above it, turned toward the viewer.
+      const head = viewer(new THREE.Vector3()), up = (card.heightM ?? 0.3) / 2 + GRIP_GAP, tilt = renderer.xr.isPresenting ? undefined : -0.2;
+      g.p.copy(at).y += up; faceCard(g, head, tilt); g.p.copy(at).add(v2.set(0, up, 0).applyQuaternion(g.q)); card.placed = true;
+      card.mesh.position.copy(g.p); card.mesh.quaternion.copy(g.q); settle(0);
+    },
+    // Thumbstick while holding a card with the ray: push it away or pull it closer.
+    axis(x, y, dt) { if (grip.held && !grip.near) grip.dist = THREE.MathUtils.clamp(grip.dist * (1 + y * 1.4 * dt), 0.25, 5); },
+    up() { grip.held = false; controls.enabled = true; bar.material.color.set(0x2b303a); bar.scale.setScalar(1); panel.target.enabled = panel.mesh.visible && !state.about; },
+  });
+  return grip;
+});
+/** Lay the cards out beside the viewer again, wherever they were left. */
+function bringCards() { panel.placed = tips.placed = false; dock(false, true); }
 /**
  * In a headset: if the model has been out of sight for a few seconds, say where it is and how to bring it back.
  * The model stays where it was put (that is the point of putting it on a table), so a viewer who has turned or walked
@@ -224,17 +260,18 @@ function findModel(now, dt, presenting) {
 }
 /** In a headset: has the viewer walked away from the cards, or turned so that the options are out of sight? Then lay them out again. */
 function keepInReach(now, dt) {
-  const d = app.docked; if (!d) return;
+  const d = app.docked; if (!d || (panel.placed && tips.placed)) return;
   if (input.xr.some(s => s.p.active && (s.p.isDown || s.p.hover === panel.target || s.p.hover === tips.target))) { d.away = 0; return; }
-  const head = viewer(v1), gaze = camera.getWorldDirection(v2).setY(0).normalize(), toPanel = new THREE.Vector3().copy(goal.panel.p).sub(head).setY(0).normalize();
-  d.away = toPanel.dot(gaze) < 0.1 ? d.away + dt : 0;                   // more than about 85 degrees off to the side or behind
+  const lead = panel.placed ? goal.tips : goal.panel;
+  const head = viewer(v1), gaze = camera.getWorldDirection(v2).setY(0).normalize(), toCard = new THREE.Vector3().copy(lead.p).sub(head).setY(0).normalize();
+  d.away = toCard.dot(gaze) < 0.1 ? d.away + dt : 0;                   // more than about 85 degrees off to the side or behind
   if ((head.distanceTo(d.head) > 0.45 && now - d.at > 1200) || d.away > 2) dock(false, true);
 }
 function frameCamera() {
   const b = app.bounds, k = app.ft, h = Math.max(b.h * k, (panel.heightM ?? 0) * 0.92), both = tips.mesh.visible, w = b.w * k + (panel.widthM + 0.14) * (both ? 2 : 1), cx = both ? 0 : -(panel.widthM + 0.07) / 2;
   const center = new THREE.Vector3(state.demo ? 0 : cx, h * (state.demo ? 0.5 : 0.4), 0).applyQuaternion(stage.quaternion).add(stage.position);
   const fov = THREE.MathUtils.degToRad(camera.fov), dist = Math.max(h * (state.demo ? 1.3 : 1.62) / (2 * Math.tan(fov / 2)), (state.demo ? b.w * k * 1.2 : w * 1.12) / (2 * Math.tan(fov / 2) * camera.aspect));
-  const dir = state.demo ? new THREE.Vector3(0.34, 0.14, 1).normalize() : new THREE.Vector3(0.1, 0.1, 1).normalize();
+  const dir = state.demo ? new THREE.Vector3(0.34, 0.24, 1).normalize() : new THREE.Vector3(0.1, 0.24, 1).normalize();
   controls.target.copy(center); camera.position.copy(center).addScaledVector(dir.applyQuaternion(stage.quaternion), dist); controls.update(); dock();
 }
 function homeStage() {
@@ -279,6 +316,8 @@ input.add({
   hover(on) { handle.material.color.set(on ? 0x2563eb : 0x2b303a); },
   down(p) { placement.release(); dragPlane.setFromNormalAndCoplanarPoint(UP, stage.position); const at = p.mode === 'near' ? p.nearPoint : p.onPlane(dragPlane); if (!at) return false; grabOffset.copy(stage.position).sub(at); controls.enabled = false; return true; },
   move(p) { const at = p.mode === 'near' ? p.nearPoint : p.onPlane(dragPlane); if (at) { stage.position.copy(at).add(grabOffset); dock(); } },
+  // Thumbstick (or mouse wheel) while holding the bar with the ray: raise or lower the model, to set it on a real table by eye.
+  axis(x, y, dt, p) { if (!p?.isDown || p.mode === 'near') return; const dy = THREE.MathUtils.clamp(stage.position.y + y * 0.3 * dt, 0, 2.2) - stage.position.y; stage.position.y += dy; grabOffset.y += dy; dock(); },
   up() { controls.enabled = true; app.pin = state.mode === 'ar'; },
 });
 const turn = (dYaw, scale) => {
@@ -327,6 +366,30 @@ function updatePlacing(frame, ref) {
   }
   if (performance.now() - pl.since > 2000) { state.placing = null; app.placedOn = 'air'; if (!input.xr.some(q => q.p.isDown)) placement.pin(frame, ref, stage.position, stage.quaternion); }
 }
+/**
+ * "Find my table": put the tabletop model on the real table in front of the viewer. This needs the headset's room scan.
+ * If there is none yet, the headset is asked to make one (the Quest browser can start Space Setup from here); the model
+ * then goes onto the table as soon as the headset reports it.
+ */
+function findTable() {
+  if (state.mode !== 'ar') { say('“Find my table” works after “Start on my table”,\nwhere you see your own room', 5); return; }
+  if (state.size !== 'table') setSize('table');
+  app.tableWatch = { until: performance.now() + 180000, asked: false };
+}
+function watchTable(frame, ref, now) {
+  const w = app.tableWatch; if (!w || app.bring) return; if (now > w.until || state.size !== 'table') { app.tableWatch = null; return; }
+  placement.readPlanes(frame, ref);
+  const head = viewer(new THREE.Vector3()), fwd = camera.getWorldDirection(new THREE.Vector3());
+  const t = placement.findTable(head, fwd), reach = t && Math.hypot(t.point.x - head.x, t.point.z - head.z);
+  const ok = t && reach < 2.2 && reach > 0.2 && t.point.y > 0.4 && t.point.y < head.y - 0.2 && v2.copy(t.point).sub(head).setY(0).normalize().dot(v1.copy(fwd).setY(0).normalize()) > 0.3;
+  if (ok) { app.tableWatch = null; placeAt(t.point, frame, ref, 'table'); return; }
+  if (w.asked) return;
+  w.asked = true;
+  const session = renderer.xr.getSession(), none = !placement.planes.length;
+  if (none && session?.initiateRoomCapture) { try { Promise.resolve(session.initiateRoomCapture()).catch(() => {}); } catch { /* not allowed now */ } say('Scan the room with the headset.\nAfterwards the model goes on the table in front of you', 10); }
+  else if (none) say('The headset has no room scan yet (Settings, Space Setup).\nFor now: grab the dark bar in front of the model and set it on the table', 12);
+  else { app.tableWatch = null; say('No table found in front of you.\nStand at the table, look at it, and press “Find my table” again', 9); }
+}
 /** Put the model where the viewer is looking (a real surface if the headset can see one), or straight in front. */
 function bringHere() {
   if (state.mode === 'ar') { app.bring = true; return; }
@@ -353,12 +416,12 @@ async function enter(kind) {
   await renderer.xr.setSession(session);
   const ar = state.mode === 'ar';
   lab.visible = !ar; scene.background = ar ? null : BG; renderer.setClearAlpha(ar ? 0 : 1); input.showBodies = !ar; plate.material.opacity = ar ? 0.55 : 0.92;
-  app.snap = true; app.slow = 0; app.fov = 0; app.began = performance.now(); app.seat = !ar; app.lost = 0; toast.visible = false; finder.visible = false;
+  panel.placed = tips.placed = false; app.tableWatch = null; app.snap = true; app.slow = 0; app.fov = 0; app.began = performance.now(); app.seat = !ar; app.lost = 0; toast.visible = false; finder.visible = false;
   if (ar) { placement.start(session); startPlacing(); } else { homeStage(); fitStage(); }
   state.tips = !state.demo; sizeCards(1); buildPanels(); setTips(state.tips);
   session.addEventListener('end', () => {
     state.mode = 'desktop'; state.placing = null; document.body.classList.remove('xr'); controls.enabled = true; lab.visible = true; scene.background = BG; renderer.setClearAlpha(1);
-    reticle.visible = false; toast.visible = false; finder.visible = false; wrist.mesh.visible = false; stage.visible = true; plate.material.opacity = 0.92; app.seat = false; state.tips = false; sizeCards(0.72); seatLab(); if (state.size === 'life') setSize('table'); buildPanels(); setTips(false); frameCamera();
+    reticle.visible = false; toast.visible = false; finder.visible = false; wrist.mesh.visible = false; stage.visible = true; plate.material.opacity = 0.92; app.seat = false; state.tips = false; panel.placed = tips.placed = false; sizeCards(0.72); seatLab(); if (state.size === 'life') setSize('table'); buildPanels(); setTips(false); frameCamera();
   });
 }
 app.enter = enter;
@@ -406,6 +469,7 @@ function tick(time, frame) {
     else if (state.placing) updatePlacing(frame, ref);
     else {
       if (placement.follow(frame, ref, stage)) dock();
+      watchTable(frame, ref, now);
       if (app.pin || (app.pinSoon && now > app.pinSoon)) { app.pin = false; app.pinSoon = 0; placement.pin(frame, ref, stage.position, stage.quaternion); }
     }
   }
@@ -446,5 +510,5 @@ app.ready = true; app.setScene = setScene; app.setSize = setSize; app.setDemo = 
 app.THREE = THREE; app.labels = () => labelLayer.children.filter(l => l.visible && l.textValue != null).map(l => l.textValue);
 app.screenOf = (world) => { const p = world.clone().project(camera); return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight }; };
 app.panelSpot = (pan, test, fx = 0.5) => { pan.update(); const it = pan.items.find(i => i.rect && test(i)); if (!it) return null; const u = (it.rect.x + it.rect.w * fx) / pan.w, v = 1 - (it.rect.y + it.rect.h / 2) / pan.hpx; return pan.mesh.localToWorld(new THREE.Vector3(u - 0.5, v - 0.5, 0)); };
-app.wrist = wrist; app.about = about; app.tips = tips; app.input = input; app.bringHere = bringHere; app.say = say; app.finder = finder;
+app.wrist = wrist; app.about = about; app.tips = tips; app.input = input; app.bringHere = bringHere; app.bringCards = bringCards; app.findTable = findTable; app.grips = grips; app.say = say; app.finder = finder;
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !navigator.webdriver) navigator.serviceWorker.register('sw.js').catch(() => {});

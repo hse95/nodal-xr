@@ -16,6 +16,58 @@ async function drag(page, a, b) { await page.mouse.move(a.x, a.y); await page.mo
 const worldToScreen = (page, fn) => page.evaluate(`(() => { const a = window.nodalxr, v = (${fn})(a); return a.screenOf(v); })()`);
 const clickPanel = async (page, test, fx = 0.5) => { const p = await page.evaluate(`(() => { const a = window.nodalxr, w = a.panelSpot(a.panel, ${test}, ${fx}); return w && a.screenOf(w); })()`); expect(p).not.toBeNull(); await page.mouse.click(p.x, p.y); await settle(page); };
 
+test('the structures stand on the table and the diagrams are above them', async ({ page }) => {
+  await open(page);
+  // The lowest point of the supports and of the members, and the lowest point of the shear and moment diagrams, above the table top (m).
+  const measure = () => page.evaluate(() => {
+    const a = window.nodalxr, T = a.THREE, table = a.stage.position.y, box = new T.Box3(); let supports = Infinity, members = Infinity, memberTop = -Infinity, diagrams = Infinity;
+    a.model.updateMatrixWorld(true);
+    a.model.traverse(o => {
+      if (o.userData?.type && o.isGroup) supports = Math.min(supports, box.setFromObject(o).min.y);
+      if (!o.isMesh || !o.visible || !o.geometry?.attributes?.position) return;
+      const name = o.constructor.name; if (name !== 'SweptSolid' && name !== 'Band') return;
+      // Only the part that is drawn (these meshes keep spare vertices at the origin).
+      const g = o.geometry, pos = g.attributes.position, idx = g.index, n = Math.min(g.drawRange.count, idx ? idx.count : pos.count), v = new T.Vector3(), b = new T.Box3();
+      for (let i = g.drawRange.start; i < g.drawRange.start + n; i++) b.expandByPoint(v.fromBufferAttribute(pos, idx ? idx.getX(i) : i).applyMatrix4(o.matrixWorld));
+      if (b.isEmpty()) return;
+      if (name === 'SweptSolid') { members = Math.min(members, b.min.y); memberTop = Math.max(memberTop, b.max.y); } else diagrams = Math.min(diagrams, b.min.y);
+    });
+    return { supports: supports - table, members: members - table, memberTop: memberTop - table, diagrams: diagrams - table, ft: a.ft };
+  });
+  const scenes = [['load', null], ['load', "window.nodalxr.current.setKind('frame')"], ['influence', null], ['indeterminate', null]];
+  for (const [id, then] of scenes) {
+    await at(page, id => window.nodalxr.setScene(id), id); if (then) await page.evaluate(then); await settle(page, 6);
+    const m = await measure();
+    expect(m.supports, id + ': supports on the table').toBeGreaterThan(0.005); expect(m.supports, id + ': supports on the table').toBeLessThan(0.02);
+    expect(m.members, id + ': nothing below the table').toBeGreaterThan(0.005);
+    if (!then && id !== 'influence') expect(m.diagrams, id + ': diagrams above the beam').toBeGreaterThan(m.memberTop);
+  }
+  // However large the multiplier and the loads, a beam is not drawn through the table.
+  await at(page, () => { const a = window.nodalxr; a.setScene('load'); });
+  await settle(page, 4);
+  await at(page, () => { const S = window.nodalxr.current.state; S.exaggeration = 150; S.load.P = 40; S.load.s = 0.5; S.dirty = true; });
+  await settle(page, 6);
+  let m = await measure(); expect(m.members).toBeGreaterThan(0.005);
+  expect(await at(page, () => window.nodalxr.current.state.shown)).toBeLessThan(150);
+  await at(page, () => { const a = window.nodalxr; a.setScene('indeterminate'); });
+  await settle(page, 4);
+  await at(page, () => { const a = window.nodalxr; a.current.set(['fixed', null, null, null, null]); const S = a.current.state; S.exaggeration = 150; S.w = 4; S.P = 30; S.px = 30; S.dirty = true; });
+  await settle(page, 6);
+  m = await measure(); expect(m.members).toBeGreaterThan(0.005);
+});
+
+test('a card can be dragged by its dark bar with the mouse', async ({ page }) => {
+  await open(page);
+  const where = () => page.evaluate(() => { const a = window.nodalxr; return { bar: a.screenOf(a.grips[0].bar.getWorldPosition(new a.THREE.Vector3())), panel: a.screenOf(a.panel.mesh.position.clone()), placed: !!a.panel.placed }; });
+  const a = await where();
+  await drag(page, a.bar, { x: a.bar.x + 160, y: a.bar.y - 90 }); await settle(page, 4);
+  const b = await where();
+  expect(b.placed).toBe(true); expect(b.panel.x - a.panel.x).toBeGreaterThan(130); expect(b.panel.x - a.panel.x).toBeLessThan(190); expect(a.panel.y - b.panel.y).toBeGreaterThan(60);
+  // It stays there when the scene changes.
+  await at(page, () => window.nodalxr.setScene('shapes')); await settle(page, 6);
+  const c = await where(); expect(Math.abs(c.bar.x - b.bar.x)).toBeLessThan(4);
+});
+
 test('scene 1: the beam shows the hand-calculation values, and the load can be dragged', async ({ page }) => {
   const errors = await open(page);
   // P = 20 kip at 9 ft on a 24 ft span.

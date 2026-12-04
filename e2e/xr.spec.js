@@ -153,6 +153,55 @@ test('the tabletop model cannot get lost: a message says where it is, and it com
   expect(errors).toEqual([]);
 });
 
+test('the cards can be moved by their dark bars and stay where they are put', async ({ page }) => {
+  const errors = await start(page, { room: null, kind: 'vr' });
+  await page.waitForFunction(() => !window.nodalxr.seat); await frames(page, 40);
+  const cards = () => page.evaluate(() => { const a = window.nodalxr; return { panel: a.panel.mesh.position.toArray(), tips: a.tips.mesh.position.toArray(), placed: [!!a.panel.placed, !!a.tips.placed], head: a.renderer.xr.getCamera().getWorldPosition(new a.THREE.Vector3()).toArray() }; });
+  const dist = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+  const before = await cards(); expect(before.placed).toEqual([false, false]);
+  // Point the right controller at the bar under the options panel, hold the trigger, swing the ray to a new place, let go.
+  const goal = [0.9, 1.5, -0.9];
+  await page.evaluate(async goal => {
+    const a = window.nodalxr, T = a.THREE, c = window.xrDevice.controllers.right, bar = a.grips[0].bar; c.position.set(0.2, 1.2, 0.5);
+    await window.aim('right', bar.getWorldPosition(new T.Vector3()).toArray()); await window.next(4);
+    c.updateButtonValue('trigger', 1); await window.next(4);
+    await window.aim('right', goal); await window.next(6);
+    c.updateButtonValue('trigger', 0); await window.next(6);
+  }, goal);
+  let now = await cards();
+  expect(now.placed).toEqual([true, false]); expect(dist(now.panel, before.panel)).toBeGreaterThan(0.5); expect(dist(now.tips, before.tips)).toBeLessThan(0.02);
+  // The card went along the ray: seen from the controller it is in the direction that was aimed at (a little above, since it was held by the bar under it).
+  const dir = await page.evaluate(goal => { const a = window.nodalxr, T = a.THREE, s = a.input.xr.find(q => q.source?.handedness === 'right'), o = s.p.ray.origin, bar = a.grips[0].bar.getWorldPosition(new T.Vector3()); return bar.sub(o).normalize().dot(new T.Vector3(...goal).sub(o).normalize()); }, goal);
+  expect(dir).toBeGreaterThan(0.995);
+  // Changing scene, walking away and waiting: the placed card stays; the other one still follows the viewer.
+  const placedAt = now.panel;
+  await page.evaluate(async () => { window.nodalxr.setScene('influence'); const d = window.xrDevice; d.position.set(-1.6, 1.5, 1.4); await window.next(30); });
+  await page.waitForTimeout(1600); await frames(page, 60);
+  now = await cards();
+  expect(dist(now.panel, placedAt)).toBeLessThan(0.01); expect(dist(now.tips, now.head)).toBeLessThan(0.95); expect(dist(now.tips, before.tips)).toBeGreaterThan(0.5);
+  // "Bring panels here" (in the hand menu) lays both out beside the viewer again.
+  await page.evaluate(async () => { const a = window.nodalxr; a.wrist.items.find(i => i.kind === 'buttons' && i.list.some(b => b.label === 'Bring panels here')).list[1].onClick(); await window.next(60); });
+  now = await cards();
+  expect(now.placed).toEqual([false, false]); expect(dist(now.panel, now.head)).toBeLessThan(0.95); expect(dist(now.tips, now.head)).toBeLessThan(0.95);
+  expect(errors).toEqual([]);
+});
+
+test('“Find my table” puts the model on the scanned table, and says what to do when there is no room scan', async ({ page }) => {
+  const errors = await start(page);
+  await page.waitForFunction(() => !window.nodalxr.state.placing); await frames(page, 20);
+  const table = (await state(page)).stage;
+  // Lift the model off the table, then ask for the table again.
+  await page.evaluate(async () => { const a = window.nodalxr; a.stage.position.y += 0.35; a.stage.position.x += 0.2; a.placedOn = 'air'; await window.next(3); a.findTable(); await window.next(20); });
+  const s = await state(page); expect(s.placedOn).toBe('table'); expect(s.stage[1]).toBeCloseTo(table[1], 3);
+  expect(errors).toEqual([]);
+  // No room scan (and an emulated headset that cannot start one): the message says so and points at the dark bar.
+  const page2 = await page.context().newPage(); const errors2 = await start(page2, { room: null });
+  await page2.waitForFunction(() => !window.nodalxr.state.placing); await frames(page2, 20);
+  await page2.evaluate(async () => { window.nodalxr.findTable(); await window.next(10); });
+  expect(await page2.evaluate(() => window.nodalxr.labels().some(t => /no room scan yet/.test(t) && /dark bar/.test(t)))).toBe(true);
+  expect(errors2).toEqual([]);
+});
+
 test('first-time help: every control says what it does, and the guide matches what is in the hands', async ({ page }) => {
   const errors = await start(page);
   await page.waitForFunction(() => !window.nodalxr.state.placing); await frames(page, 30);

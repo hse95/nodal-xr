@@ -29,6 +29,7 @@ export class SweptSolid extends THREE.Mesh {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage)); g.setIndex(idx);
     super(g, mat(color, { flatShading: true, side: THREE.DoubleSide, ...o }));
+    this.material.userData.structure = true;          // can be shown see-through (see applyGlass in app.js)
     this.profile = profile; this.stations = stations; this.frustumCulled = false;
   }
   update(points) {
@@ -68,7 +69,7 @@ export class Strip extends THREE.Mesh {
 
 /** A filled band between a base line and a curve: pairs of points [{x, y}] with the same count. */
 export class Band extends THREE.Mesh {
-  constructor(max, color, opacity = 0.32, z = 0) {
+  constructor(max, color, opacity = 0.6, z = 0) {
     const g = new THREE.BufferGeometry(), idx = [];
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(max * 6), 3).setUsage(THREE.DynamicDrawUsage));
     for (let i = 0; i + 1 < max; i++) idx.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2);

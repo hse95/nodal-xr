@@ -136,19 +136,37 @@ export class Input {
       if (Math.abs(ax) > 0.25 || Math.abs(ay) > 0.25) { const t = p.target ?? p.hover; if (t?.axis) t.axis(ax, -ay, dt, p); else this.onStickFree?.(ax, -ay, dt, p); }
     } else p.wasDown = true;
   }
+  /**
+   * Two hands (or two controllers) at once: stretch a held load, or turn and resize the model by holding empty space.
+   * Hands that are putting on or adjusting the headset also look like a double pinch, and hands that have just come
+   * into view can report the same point twice. So the free gesture only counts when both hands are apart, away
+   * from the head, and have been held for a moment; and no single frame may turn or resize by much.
+   */
   twoHands() {
-    const [a, b] = this.xr.map(s => s.p);
-    if (!a.active || !b.active) { this.pair = null; return; }
+    const [a, b] = this.xr.map(s => s.p), now = performance.now();
+    if (!a.active || !b.active || now < (this.quietUntil ?? 0)) { this.pair = null; return; }
     const holder = a.target?.stretch ? a : b.target?.stretch ? b : null, other = holder === a ? b : a;
+    const d = a.grip.distanceTo(b.grip), sound = Number.isFinite(d) && d > 0.06 && d < 1.8;
+    if (!sound) { this.pair = null; return; }
     if (holder && other.isDown && !other.target) {
-      const d = a.grip.distanceTo(b.grip);
       if (!this.pair || this.pair.kind !== 'stretch') this.pair = { kind: 'stretch', d0: d, last: 1 };
-      holder.target.stretch(d / this.pair.d0 / this.pair.last, holder); this.pair.last = d / this.pair.d0;
+      const r = d / this.pair.d0; holder.target.stretch(Math.min(1.15, Math.max(0.87, r / this.pair.last)), holder); this.pair.last = r;
     } else if (a.empty && b.empty && a.isDown && b.isDown) {
-      const d = a.grip.distanceTo(b.grip), ang = Math.atan2(b.grip.z - a.grip.z, b.grip.x - a.grip.x);
-      if (!this.pair || this.pair.kind !== 'free') this.pair = { kind: 'free', d: d, ang };
-      this.onEmpty?.(d / this.pair.d, ang - this.pair.ang); this.pair.d = d; this.pair.ang = ang;
+      const clear = !this.head || (a.grip.distanceTo(this.head) > 0.3 && b.grip.distanceTo(this.head) > 0.3);
+      if (!clear) { this.pair = null; return; }
+      const ang = Math.atan2(b.grip.z - a.grip.z, b.grip.x - a.grip.x);
+      if (!this.pair || this.pair.kind !== 'free') { this.pair = { kind: 'free', d, ang, since: now }; return; }
+      if (now - this.pair.since > 300) {
+        let turn = ang - this.pair.ang; turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+        this.onEmpty?.(Math.min(1.08, Math.max(0.92, d / this.pair.d)), Math.min(0.12, Math.max(-0.12, turn)));
+      }
+      this.pair.d = d; this.pair.ang = ang;
     } else this.pair = null;
+  }
+  /** Let go of everything: used when the headset is taken off or the session is interrupted. */
+  releaseAll() {
+    for (const s of this.xr) { const p = s.p; if (p.target) { try { p.target.up?.(p); } catch { /* target gone */ } p.target = null; } p.hover?.hover?.(false, p); p.hover = null; p.isDown = false; p.empty = false; p.wasDown = false; s.pinching = false; }
+    this.pair = null;
   }
   drawSlot(s, presenting) {
     const p = s.p, on = presenting && p.active;

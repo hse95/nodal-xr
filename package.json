@@ -1,6 +1,6 @@
 {
   "name": "nodal-xr",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Structural behavior you can see and handle, for Meta Quest 3 and the desktop browser",
   "license": "MIT",
   "private": true,

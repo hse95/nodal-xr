@@ -26,9 +26,12 @@ export class MemberView {
     for (const key of Object.keys(lanes)) {
       const color = key === 'V' ? C.shear : C.moment, lane = lanes[key], o = lane.offset * lane.side;
       const base = [{ x: a.x + this.n.x * o, y: a.y + this.n.y * o }, { x: b.x + this.n.x * o, y: b.y + this.n.y * o }];
-      const r = { band: new Band(N_MAX, color, 0.3, lane.z ?? 0), curve: new Strip(N_MAX, color, 0.1, { z: lane.z ?? 0 }), base: new Strip(2, 0x7b8494, 0.035, { z: lane.z ?? 0 }), ghost: new Strip(N_MAX, C.ghost, 0.06, { transparent: true, opacity: 0.75, z: lane.z ?? 0 }), pts: base, lane };
+      // A diagram has to read against any background (a bright wall, a dark desk, the virtual lab): a strong fill, a thick line
+      // in the same color with a white edge behind it, and a dark base line.
+      const z = lane.z ?? 0, halo = new Strip(N_MAX, 0xffffff, 0.36, { z: z - 0.03, transparent: true, opacity: 0.92, depthWrite: false }); halo.renderOrder = 1;
+      const r = { band: new Band(N_MAX, color, 0.6, z), curve: new Strip(N_MAX, color, 0.17, { z }), halo, base: new Strip(2, 0x39414d, 0.07, { z }), ghost: new Strip(N_MAX, C.ghost, 0.06, { transparent: true, opacity: 0.75, z: lane.z ?? 0 }), pts: base, lane };
       r.base.update(base); r.ghost.visible = false;
-      this.ribbons[key] = r; this.group.add(r.band, r.curve, r.base, r.ghost);
+      this.ribbons[key] = r; this.group.add(r.halo, r.band, r.curve, r.base, r.ghost);
     }
     this.point = s => ({ x: a.x + (b.x - a.x) * s, y: a.y + (b.y - a.y) * s });
   }
@@ -50,10 +53,10 @@ export class MemberView {
     const grid = MemberView.grid(breaks), vals = grid.map(g => sample(g.s, g.side));
     for (const key of Object.keys(this.ribbons)) {
       const r = this.ribbons[key], on = show[key === 'V' ? 'shear' : 'moment'] !== false;
-      if (ghost) { r.ghost.visible = on; if (!on) continue; } else { r.band.visible = r.curve.visible = r.base.visible = on; if (!on) continue; }
+      if (ghost) { r.ghost.visible = on; if (!on) continue; } else { r.band.visible = r.curve.visible = r.halo.visible = r.base.visible = on; if (!on) continue; }
       const o = r.lane.offset * r.lane.side, base = [], top = [];
       grid.forEach((g, i) => { const p = this.point(g.s), bx = p.x + this.n.x * o, by = p.y + this.n.y * o, v = vals[i][key] * r.lane.scale; base.push({ x: bx, y: by }); top.push({ x: bx + this.n.x * v, y: by + this.n.y * v }); });
-      if (ghost) r.ghost.update(top); else { r.band.update(base, top); r.curve.update(top); }
+      if (ghost) r.ghost.update(top); else { r.band.update(base, top); r.curve.update(top); r.halo.update(top); }
     }
   }
   /** Draw another result faintly, for comparison. Pass null to hide it. */

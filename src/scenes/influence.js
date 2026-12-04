@@ -40,11 +40,11 @@ export default {
       sup = new Supports(ctx, b.supports.map(s => ({ x: s.x, y: 0, type: s.type })), { size: 1.15, seat: SEAT }); sup.update(null, false);
       b.supports.forEach((s, i) => { const l = ctx.label({ plain: true, size: 0.9, weight: 600 }); l.set(`$${b.names[i]}$`).at(ctx.root, s.x, -SEAT + 0.05, 1.9, 0, 0.55); });
       const r = resp(), color = r.color;
-      lane = { base: new Strip(2, 0x7b8494, 0.035), faint: new Strip(N + 4, color, 0.045, { transparent: true, opacity: 0.28 }), band: new Band(N + 4, color, 0.3), curve: new Strip(N + 4, color, 0.11) };
-      lane.base.update([{ x: 0, y: Y_IL }, { x: b.L, y: Y_IL }]); ctx.root.add(lane.base, lane.faint, lane.band, lane.curve);
+      lane = { base: new Strip(2, 0x39414d, 0.07), faint: new Strip(N + 4, color, 0.06, { transparent: true, opacity: 0.45 }), band: new Band(N + 4, color, 0.6), curve: new Strip(N + 4, color, 0.17), halo: new Strip(N + 4, 0xffffff, 0.36, { z: -0.03, transparent: true, opacity: 0.92, depthWrite: false }) }; lane.halo.renderOrder = 1;
+      lane.base.update([{ x: 0, y: Y_IL }, { x: b.L, y: Y_IL }]); ctx.root.add(lane.halo, lane.base, lane.faint, lane.band, lane.curve);
       dot = new THREE.Mesh(new THREE.SphereGeometry(0.28, 20, 14), flat(color)); ctx.root.add(dot);
       valueLabel = ctx.label({ accent: color }); tag = ctx.label({ plain: true, anchor: 'right', size: 0.85 }); tag.set(`Influence line\nfor $${r.tex}$`).at(ctx.root, -0.6, Y_IL, 0);
-      mbLane = { base: new Strip(2, 0x7b8494, 0.035), shape: new Strip(N + 6, C.deflected, 0.34), band: new Band(N + 6, C.deflected, 0.12) };
+      mbLane = { base: new Strip(2, 0x39414d, 0.07), shape: new Strip(N + 6, C.deflected, 0.34), band: new Band(N + 6, C.deflected, 0.3) };
       mbLane.base.update([{ x: 0, y: Y_MB }, { x: b.L, y: Y_MB }]); ctx.root.add(mbLane.base, mbLane.band, mbLane.shape);
       mbTag = ctx.label({ plain: true, anchor: 'right', size: 0.85 }); hinge = new THREE.Mesh(new THREE.SphereGeometry(0.34, 20, 14), mat(0xffffff, { roughness: 0.4 })); ctx.root.add(hinge);
       // The section C: a marker on the beam that can be slid.
@@ -83,7 +83,7 @@ export default {
         if (r.id === 'V' && i > 0 && xs[i - 1] < S.c && x > S.c) { const l = influenceOrdinate(beamOf(b), q, S.c - 1e-7), rr = influenceOrdinate(beamOf(b), q, S.c + 1e-7); pts.push({ x: S.c, y: Y_IL + l * r.scale }, { x: S.c, y: Y_IL + rr * r.scale }); base.push({ x: S.c, y: Y_IL }, { x: S.c, y: Y_IL }); }
         pts.push({ x, y: Y_IL + ys[i] * r.scale }); base.push({ x, y: Y_IL });
       });
-      const some = pts.length > 1; lane.curve.visible = lane.band.visible = some; if (some) { lane.curve.update(pts); lane.band.update(base, pts); }
+      const some = pts.length > 1; lane.curve.visible = lane.band.visible = lane.halo.visible = some; if (some) { lane.curve.update(pts); lane.band.update(base, pts); lane.halo.update(pts); }
       dot.position.set(S.x, Y_IL + val * r.scale, 0.05);
       handle.set(0, S.x / b.L, 1, '1 kip');
       valueLabel.set(`$${r.tex}$ = ${fmt(val)} ${r.unit}\nload at ${fmt(S.x)} ft`).at(ctx.root, S.x, Y_IL + val * r.scale, 0, 0, val >= 0 ? 1.05 : -1.05);

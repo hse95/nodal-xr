@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.1
+
+- **Fixed: the tabletop model could vanish for good after the headset was taken off and put back on.** Both hands at
+  the headset were read as the two-hand "turn and resize" gesture. With hands that had just come into view the
+  gesture could produce a size that is not a number, and "Bring model here" did not reset the size. Now: hands at
+  the headset or at one point are not a gesture, no single frame can turn or resize the model by much, bad numbers
+  are rejected, every frame checks that the model and the panels are somewhere real (and brings them back if not),
+  and "Bring model here" also restores the normal size. When the headset goes back on, anything held is let go, and
+  a tabletop model that is no longer near the viewer comes to them.
+- **Diagrams are easier to see.** Stronger shear and moment colors, a more solid fill, thicker lines with a white
+  edge behind them, a dark base line, and a soft backing behind the small tags, so they read against a light or a
+  dark room.
+- **See-through structure** (options panel and hand menu): members and steel shapes are drawn like glass.
+- **Options panel** in four numbered parts (Scene, the scene's controls, Model, Panels and help), with rules between
+  them; "Reset scene"; options that are off no longer look unavailable.
+
 ## 0.3.0
 
 - **The structure stands on the table.** Beams rest on their supports on the table top and the frame on its bases

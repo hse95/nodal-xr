@@ -87,9 +87,11 @@ export class Label extends THREE.Mesh {
     this.textValue = text; this.accent = accent;
     if (this.table) return this.setTable(text, accent);
     const lines = String(text).split('\n').map((t, i) => richBox(t, i ? PX * 0.8 : PX, i ? 400 : this.weight));
-    const padX = this.plain ? 6 : 22, padY = this.plain ? 4 : 14, gap = 8, bar = accent != null && !this.plain ? 10 : 0;
+    const padX = this.plain ? 14 : 22, padY = this.plain ? 7 : 14, gap = 8, bar = accent != null && !this.plain ? 10 : 0;
     const w = Math.ceil(Math.max(...lines.map(l => l.w)) + 2 * padX + bar), lh = PX * 1.12, h = Math.ceil(lines.length * lh + (lines.length - 1) * gap + 2 * padY);
     const ctx = this.fit(w, h);
+    // Plain tags have a soft white backing, so dark text stays readable over a dark real-world background.
+    if (this.plain) { ctx.fillStyle = 'rgba(255,255,255,0.8)'; roundRect(ctx, 1, 1, w - 2, h - 2, 14); ctx.fill(); }
     if (!this.plain) {
       ctx.fillStyle = 'rgba(255,255,255,0.96)'; roundRect(ctx, 1, 1, w - 2, h - 2, 16); ctx.fill();
       ctx.strokeStyle = 'rgba(22,26,33,0.16)'; ctx.lineWidth = 2; ctx.stroke();

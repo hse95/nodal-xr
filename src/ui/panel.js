@@ -28,7 +28,7 @@ export class Panel {
   }
   // ---- content ----
   add(item) { this.items.push(item); this.dirty = this.urgent = true; return this; }
-  heading(text) { return this.add({ kind: 'heading', text, h: 40 }); }
+  heading(text) { return this.add({ kind: 'heading', text, h: 50 }); }
   text(get, o = {}) { return this.add({ kind: 'text', get, h: o.h ?? 46, size: o.size ?? 30, color: o.color, lines: o.lines ?? 1 }); }
   tabs(options, get, set, o = {}) { return this.add({ kind: 'tabs', options, get, set, h: o.h ?? 64, cols: o.cols ?? options.length }); }
   toggle(label, get, set, o = {}) { return this.add({ kind: 'toggle', label, get, set, h: 60, color: o.color }); }
@@ -80,7 +80,13 @@ export class Panel {
   drawItem(ctx, it) {
     const r = it.rect, hot = this.hot?.it === it, mid = r.y + r.h / 2;
     const pill = (x, y, w, h, fill, stroke) => { roundRect(ctx, x, y, w, h, Math.min(h / 2, 18)); if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 2.5; ctx.stroke(); } };
-    if (it.kind === 'heading') drawRich(ctx, it.text.toUpperCase(), r.x, r.y + 30, 22, { weight: 600, color: C.muted });
+    if (it.kind === 'heading') {
+      // "3 · Model" draws as a numbered badge and a title, with a rule above it that separates the sections.
+      const m = /^(\d+) · (.*)$/.exec(it.text), first = this.items.find(q => q.rect && q.kind === 'heading') === it;
+      if (!first) { ctx.fillStyle = '#e4e6ea'; ctx.fillRect(r.x, r.y + 2, r.w, 2); }
+      if (m) { ctx.fillStyle = C.accent; ctx.beginPath(); ctx.arc(r.x + 15, r.y + 30, 15, 0, 7); ctx.fill(); drawRich(ctx, m[1], r.x + 15, r.y + 38, 22, { weight: 700, color: '#fff', align: 'center' }); drawRich(ctx, m[2], r.x + 42, r.y + 39, 26, { weight: 700, color: C.ink }); }
+      else drawRich(ctx, it.text.toUpperCase(), r.x, r.y + 38, 22, { weight: 600, color: C.muted });
+    }
     else if (it.kind === 'text') { const t = String(it.get()).split('\n'); t.forEach((line, i) => drawRich(ctx, line, r.x, r.y + it.h * i + it.h * 0.68, it.size, { weight: 500, color: it.color ?? C.ink })); }
     else if (it.kind === 'tabs') {
       const n = it.cols, cw = (r.w - (n - 1) * 8) / n, cur = it.get();
@@ -98,9 +104,10 @@ export class Panel {
       let x = r.x; it.spots = [];
       it.list.forEach((ch, i) => {
         const on = !!ch.get(), b = richBox(ch.label, 26, 600), w = b.w + 40 + (ch.color ? 26 : 0), h = this.hot?.it === it && this.hot.i === i;
-        pill(x, r.y + 6, w, r.h - 12, on ? '#eaf0fe' : h ? '#f1f2f4' : '#fff', on ? C.accent : '#d9dce1');
-        if (ch.color) { ctx.fillStyle = ch.color; ctx.globalAlpha = on ? 1 : 0.35; ctx.beginPath(); ctx.arc(x + 26, mid, 9, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
-        b.draw(ctx, x + 20 + (ch.color ? 26 : 0), mid + 9, on ? C.ink : C.muted);
+        pill(x, r.y + 6, w, r.h - 12, on ? '#eaf0fe' : h ? '#f1f2f4' : '#fff', on ? C.accent : '#b9bfc8');
+        // On: a filled dot. Off: an empty ring. The text stays dark either way, so an option that is off does not look unavailable.
+        if (ch.color) { ctx.beginPath(); ctx.arc(x + 26, mid, on ? 9 : 8, 0, 7); if (on) { ctx.fillStyle = ch.color; ctx.fill(); } else { ctx.strokeStyle = ch.color; ctx.lineWidth = 3; ctx.stroke(); } }
+        b.draw(ctx, x + 20 + (ch.color ? 26 : 0), mid + 9, on ? C.ink : '#3b4350');
         it.spots.push({ x, w }); x += w + 10;
       });
     } else if (it.kind === 'slider') {

@@ -30,7 +30,8 @@ export default {
     const S = { pick: 3, cut: 0.4, marks: true, axis: 'strong', pull: 0.45, dirty: true };
     const api = { bounds: { w: 16.4, h: 10.6, d: 3.2, life: 1 }, state: S };
     ctx.root.position.set(-8.2, 0, 0);
-    const steel = mat(0xb4bcc8, { metalness: 0.3, roughness: 0.42 }), steelHot = mat(0x5b8def, { metalness: 0.25, roughness: 0.4 }), cutMat = flat(C.cut), ghostMat = mat(0xb4bcc8, { transparent: true, opacity: 0.2, depthWrite: false, metalness: 0.2 });
+    const steel = mat(0xb4bcc8, { metalness: 0.3, roughness: 0.42 }); steel.userData.structure = true;
+    const steelHot = mat(0x5b8def, { metalness: 0.25, roughness: 0.4 }), cutMat = flat(C.cut), ghostMat = mat(0xb4bcc8, { transparent: true, opacity: 0.2, depthWrite: false, metalness: 0.2 });
 
     // ---- the shelf: two boards with six pieces each ----
     const shelf = new THREE.Group(); shelf.position.set(0.3, 5.0, -0.2); ctx.root.add(shelf);

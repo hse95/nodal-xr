@@ -12,7 +12,7 @@ import { SOLVER_VERSION } from './solver/frame.js';
 import { runBenchmarks } from './solver/benchmarks.js';
 import { SCENES } from './scenes/index.js';
 
-export const VERSION = '0.3.0';
+export const VERSION = '0.3.1';
 const CREDIT = 'Built by Sam Smith at K-State (email me for feedback: samsmith@ksu.edu)';
 const params = new URLSearchParams(location.search);
 const TABLE_H = 0.74, TABLE_Z = -0.75, FT = 0.3048;
@@ -108,24 +108,29 @@ const pick = id => queueMicrotask(() => setScene(id));
 const TIPS = {
   scene: h => SCENES[h?.i ?? 0]?.about,
   size: h => (h?.i ? 'Life-size: the structure at its real size, standing on the floor. Walk around it.' : 'Tabletop: a small model on the table in front of you.'),
-  view: h => ['Bring the model to where you are looking. Use it whenever the model is out of reach.', 'Show or hide the “How to use it” card.'][h?.i ?? 0],
-  more: h => ['Photo mode: hides hints and the frame counter for clean pictures and recordings.', 'About: version, checks against hand calculations, privacy, credit.'][h?.i ?? 0],
+  look: h => ['See-through: the members turn to glass, so the diagrams and the deflected shape behind them stay visible.', 'Photo mode: hides hints and the frame counter for clean pictures and recordings.'][h?.i ?? 0],
+  model: h => ['Bring the model in front of you, at its normal size. Use it whenever the model is out of reach or out of sight.', 'Start this scene again from the beginning.'][h?.i ?? 0],
+  cards: h => ['Bring both panels back beside you, wherever you left them.', 'About: version, checks against hand calculations, privacy, credit.'][h?.i ?? 0],
 };
 function buildPanels() {
   panel.items = []; panel.title = 'Nodal XR'; panel.subtitle = () => app.def.hint[0].toUpperCase() + app.def.hint.slice(1);
   panel.hints = () => (inputKind() === 'mouse' ? 'Point at a control to see what it does. Drag the dark bar below to move this panel.' : 'Point at a control to see what it does. Grab the dark bar below to move this panel.');
-  panel.heading('1 · Choose a scene').tabs(sceneTabs(), () => state.scene, pick, { cols: 2, h: 58 }).tip(TIPS.scene);
+  const chip = (label, get, set) => ({ label, color: C.accent, get, set });
+  panel.heading('1 · Scene').tabs(sceneTabs(), () => state.scene, pick, { cols: 2, h: 58 }).tip(TIPS.scene);
   panel.heading(`2 · ${app.def.title}`);
   app.current.controls?.(panel);
-  panel.heading('3 · View');
+  panel.heading('3 · Model');
   panel.tabs([{ value: 'table', label: 'Tabletop' }, { value: 'life', label: 'Life-size' }], () => state.size, setSize, { h: 54 }).tip(TIPS.size);
-  panel.buttons([{ label: 'Bring model here', onClick: () => bringHere() }, { label: 'How to use it', on: () => state.tips, onClick: () => setTips(!state.tips) }]).tip(TIPS.view);
+  panel.toggles([chip('See-through', () => state.glass, v => setGlass(v)), chip('Photo mode', () => state.demo, v => queueMicrotask(() => setDemo(v)))]).tip(TIPS.look);
+  panel.buttons([{ label: 'Bring model here', onClick: () => bringHere() }, { label: 'Reset scene', onClick: () => queueMicrotask(resetScene) }]).tip(TIPS.model);
   panel.button('Find my table', () => findTable()).tip('Puts the model on the real table in front of you. If the headset has not scanned the room yet, it asks to scan it first.').when(() => state.mode === 'ar' && state.size === 'table');
-  panel.buttons([{ label: 'Photo mode', on: () => state.demo, onClick: () => setDemo(!state.demo) }, { label: 'About', on: () => state.about, onClick: () => { state.about = !state.about; about.mesh.visible = state.about; dock(); } }]).tip(TIPS.more);
+  panel.heading('4 · Panels and help');
+  panel.toggle('Guide: how to use it', () => state.tips, v => setTips(v)).tip('Show or hide the “How to use it” card: the basic moves, and things to try in this scene.');
+  panel.buttons([{ label: 'Bring panels here', onClick: () => bringCards() }, { label: 'About', on: () => state.about, onClick: () => { state.about = !state.about; about.mesh.visible = state.about; dock(); } }]).tip(TIPS.cards);
   wrist.items = []; wrist.heading('Scene').tabs(sceneTabs(), () => state.scene, pick, { cols: 2, h: 62 });
   wrist.tabs([{ value: 'table', label: 'Tabletop' }, { value: 'life', label: 'Life-size' }], () => state.size, setSize, { h: 58 });
   wrist.buttons([{ label: 'Bring model here', onClick: () => bringHere() }, { label: 'Bring panels here', onClick: () => bringCards() }]);
-  wrist.buttons([{ label: 'How to use it', on: () => state.tips, onClick: () => setTips(!state.tips) }]);
+  wrist.toggles([chip('Guide', () => state.tips, v => setTips(v)), chip('See-through', () => state.glass, v => setGlass(v))]);
   buildTips(); panel.refresh(); wrist.refresh(); panel.urgent = wrist.urgent = true;
 }
 /** Which kind of pointer is in use right now: 'hand', 'controller' or 'mouse'. */
@@ -169,7 +174,7 @@ function fitStage() {
   shadow.scale.set(w * 1.5, 1, d * 2.2);
   handle.position.set(0, 0.012, d / 2 + 0.035); handle.visible = !state.demo;
   panel.mesh.visible = !(state.demo && state.mode === 'desktop'); tips.mesh.visible = state.tips && !state.demo;
-  app.plate = { w, d }; dock();
+  app.plate = { w, d }; applyGlass(); dock();
 }
 function viewer(out = v1) { return camera.getWorldPosition(out); }
 /**
@@ -302,6 +307,23 @@ function setSize(size) {
   app.current.resized?.(); fitStage(); if (state.mode === 'desktop') frameCamera();
   panel.refresh(); wrist.refresh();
 }
+/** Start the current scene again from the beginning, at its normal size. */
+function resetScene() { state.zoom = 1; setScene(state.scene); buildPanels(); if (state.mode === 'desktop') frameCamera(); }
+/**
+ * See-through structure: the members (and the steel shapes) are drawn like glass, so that what is behind or inside them
+ * (the deflected axis, a diagram on the far side, the other flange) stays visible.
+ */
+function setGlass(on) { state.glass = !!on; applyGlass(); panel.refresh(); wrist.refresh(); }
+function applyGlass() {
+  model.traverse(o => {
+    const m = o.isMesh && o.material; if (!m?.userData?.structure) return;
+    m.userData.solid ??= { opacity: m.opacity, transparent: m.transparent, depthWrite: m.depthWrite };
+    const was = m.transparent, g = state.glass, base = m.userData.solid;
+    m.opacity = g ? Math.min(base.opacity, 0.3) : base.opacity; m.transparent = g || base.transparent; m.depthWrite = g ? false : base.depthWrite;
+    if (was !== m.transparent) m.needsUpdate = true;
+    o.renderOrder = g ? 1 : 0;
+  });
+}
 function setDemo(on) {
   state.demo = on; document.body.classList.toggle('demo', on && state.mode === 'desktop');
   document.body.classList.remove('quiet'); clearTimeout(app.quiet); if (on) app.quiet = setTimeout(() => document.body.classList.add('quiet'), 2500);
@@ -321,6 +343,7 @@ input.add({
   up() { controls.enabled = true; app.pin = state.mode === 'ar'; },
 });
 const turn = (dYaw, scale) => {
+  if (!Number.isFinite(dYaw) || !Number.isFinite(scale) || scale <= 0) return;
   stage.quaternion.premultiply(q1.setFromAxisAngle(UP, dYaw));
   if (scale !== 1 && state.size === 'table') { state.zoom = THREE.MathUtils.clamp(state.zoom * scale, 0.45, 2.6); fitStage(); } else dock();
   if (state.mode === 'ar') { placement.release(); app.pinSoon = performance.now() + 600; }
@@ -390,8 +413,43 @@ function watchTable(frame, ref, now) {
   else if (none) say('The headset has no room scan yet (Settings, Space Setup).\nFor now: grab the dark bar in front of the model and set it on the table', 12);
   else { app.tableWatch = null; say('No table found in front of you.\nStand at the table, look at it, and press “Find my table” again', 9); }
 }
+/**
+ * A last line of defense. Whatever happens to the tracking (the headset is taken off, hands appear at the same point,
+ * a pose comes back empty), the model and the cards must end up somewhere real. If any number that places them is not
+ * a number, everything goes back to a known state and the model is brought in front of the viewer.
+ */
+const finite = (...xs) => xs.every(Number.isFinite);
+function sane() {
+  let bad = false;
+  if (!finite(state.zoom) || state.zoom < 0.2 || state.zoom > 4) { state.zoom = 1; bad = true; }
+  const p = stage.position, q = stage.quaternion;
+  if (!finite(p.x, p.y, p.z, q.x, q.y, q.z, q.w) || Math.abs(q.lengthSq() - 1) > 0.05) { q.identity(); if (!finite(p.x, p.y, p.z)) p.set(0, 0.9, -0.75); bad = true; }
+  for (const [card, g] of [[panel, goal.panel], [tips, goal.tips]]) {
+    const m = card.mesh;
+    if (!finite(g.p.x, g.p.y, g.p.z, g.q.x, g.q.y, g.q.z, g.q.w, m.position.x, m.position.y, m.position.z, m.quaternion.w)) { g.p.set(0, 1.2, -0.6); g.q.identity(); m.position.copy(g.p); m.quaternion.identity(); card.placed = false; app.snap = true; bad = true; }
+  }
+  if (!bad) return;
+  placement.release(); app.fixed = (app.fixed ?? 0) + 1;
+  if (state.mode === 'ar') app.bring = true; else if (state.mode === 'vr') app.seat = true; else { homeStage(); }
+  fitStage(); dock(true, true);
+}
+/**
+ * The headset was taken off and put back on (or the system menu was open). Hands at the headset must not count as a
+ * gesture, anything held is let go, and if the tabletop model is no longer near the viewer it comes to them.
+ */
+function awayAndBack(back) {
+  input.releaseAll(); input.quietUntil = performance.now() + (back ? 2000 : 1e9);
+  if (back) app.returned = performance.now();
+}
+function afterReturn() {
+  app.returned = 0; if (state.placing || app.seat) return;
+  const head = viewer(new THREE.Vector3()), d = Math.hypot(stage.position.x - head.x, stage.position.z - head.z);
+  if (state.size === 'table' && !(d < 2.5)) { if (state.mode === 'ar') app.bring = true; else app.seat = true; }
+  dock(false, true);
+}
 /** Put the model where the viewer is looking (a real surface if the headset can see one), or straight in front. */
 function bringHere() {
+  state.zoom = 1;                                  // also back to its normal size, whatever it was turned or stretched to
   if (state.mode === 'ar') { app.bring = true; return; }
   if (state.mode === 'vr') { app.seat = true; return; }
   homeStage(); fitStage(); frameCamera();
@@ -416,6 +474,10 @@ async function enter(kind) {
   await renderer.xr.setSession(session);
   const ar = state.mode === 'ar';
   lab.visible = !ar; scene.background = ar ? null : BG; renderer.setClearAlpha(ar ? 0 : 1); input.showBodies = !ar; plate.material.opacity = ar ? 0.55 : 0.92;
+  session.addEventListener('visibilitychange', () => awayAndBack(session.visibilityState === 'visible'));
+  // The headset moved its origin (a recenter, or tracking found itself again): check where the model is now.
+  renderer.xr.getReferenceSpace()?.addEventListener?.('reset', () => { app.returned = performance.now(); });
+  input.quietUntil = 0; app.returned = 0;
   panel.placed = tips.placed = false; app.tableWatch = null; app.snap = true; app.slow = 0; app.fov = 0; app.began = performance.now(); app.seat = !ar; app.lost = 0; toast.visible = false; finder.visible = false;
   if (ar) { placement.start(session); startPlacing(); } else { homeStage(); fitStage(); }
   state.tips = !state.demo; sizeCards(1); buildPanels(); setTips(state.tips);
@@ -464,6 +526,7 @@ function tick(time, frame) {
   if (!presenting) controls.update();
   // The camera only carries the headset's pose once a frame has been drawn in the session, so nothing is placed before that.
   app.xrTicks = presenting ? (app.xrTicks ?? 0) + 1 : 0; const posed = app.xrTicks > 2;
+  if (presenting) { input.head = viewer(app.headNow ??= new THREE.Vector3()); sane(); if (posed && app.returned && now - app.returned > 400) afterReturn(); }
   if (posed && frame && ref && state.mode === 'ar') {
     if (app.bring) { app.bring = false; bringNow(frame, ref); }
     else if (state.placing) updatePlacing(frame, ref);
@@ -510,5 +573,5 @@ app.ready = true; app.setScene = setScene; app.setSize = setSize; app.setDemo = 
 app.THREE = THREE; app.labels = () => labelLayer.children.filter(l => l.visible && l.textValue != null).map(l => l.textValue);
 app.screenOf = (world) => { const p = world.clone().project(camera); return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight }; };
 app.panelSpot = (pan, test, fx = 0.5) => { pan.update(); const it = pan.items.find(i => i.rect && test(i)); if (!it) return null; const u = (it.rect.x + it.rect.w * fx) / pan.w, v = 1 - (it.rect.y + it.rect.h / 2) / pan.hpx; return pan.mesh.localToWorld(new THREE.Vector3(u - 0.5, v - 0.5, 0)); };
-app.wrist = wrist; app.about = about; app.tips = tips; app.input = input; app.bringHere = bringHere; app.bringCards = bringCards; app.findTable = findTable; app.grips = grips; app.say = say; app.finder = finder;
+app.wrist = wrist; app.about = about; app.tips = tips; app.input = input; app.bringHere = bringHere; app.bringCards = bringCards; app.findTable = findTable; app.setGlass = setGlass; app.resetScene = resetScene; app.awayAndBack = awayAndBack; app.grips = grips; app.say = say; app.finder = finder;
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !navigator.webdriver) navigator.serviceWorker.register('sw.js').catch(() => {});

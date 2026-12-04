@@ -202,6 +202,64 @@ test('“Find my table” puts the model on the scanned table, and says what to 
   expect(errors2).toEqual([]);
 });
 
+test('taking the headset off and putting it back on never loses the model', async ({ page }) => {
+  const errors = await start(page, { room: null });
+  await page.waitForFunction(() => !window.nodalxr.state.placing, null, { timeout: 8000 }); await frames(page, 20);
+  const model = () => page.evaluate(() => { const a = window.nodalxr, p = a.stage.position, q = a.stage.quaternion, s = a.model.scale; return { zoom: a.state.zoom, finite: [p.x, p.y, p.z, q.x, q.y, q.z, q.w, s.x, a.ft].every(Number.isFinite), visible: a.stage.visible, scale: s.x, yaw: 2 * Math.atan2(q.y, q.w), fixed: a.fixed ?? 0 }; });
+  const start0 = await model();
+  // Both hands at the headset, fingers closed, as when it is lifted off or settled on the head: not a gesture.
+  await page.evaluate(async () => {
+    const d = window.xrDevice; d.primaryInputMode = 'hand'; await window.next(20);
+    await window.reach('left', [0.0, 1.45, 0.72]); await window.reach('right', [0.2, 1.45, 0.72]);
+    d.hands.left.updatePinchValue(1); d.hands.right.updatePinchValue(1); await window.next(30);
+    await window.reach('right', [0.25, 1.5, 0.7]); await window.next(30);
+    d.hands.left.updatePinchValue(0); d.hands.right.updatePinchValue(0); await window.next(10);
+  });
+  let m = await model(); expect(m.zoom).toBeCloseTo(start0.zoom, 6); expect(m.yaw).toBeCloseTo(start0.yaw, 6);
+  // Bad numbers from the tracking (two hands reported at one point, an empty pose) cannot reach the model...
+  await page.evaluate(async () => { const a = window.nodalxr; a.input.onEmpty(NaN, NaN); a.input.onEmpty(Infinity, 0); a.input.onEmpty(0, 0); a.input.onStickFree(NaN, NaN, NaN); await window.next(4); });
+  m = await model(); expect(m.finite).toBe(true); expect(m.zoom).toBeGreaterThan(0.4); expect(m.zoom).toBeLessThan(2.7);
+  // ...and if a bad number gets in anyway, the next frame puts everything back and brings the model to the viewer.
+  await page.evaluate(async () => { const a = window.nodalxr; a.state.zoom = NaN; a.stage.position.set(NaN, NaN, NaN); a.stage.quaternion.set(NaN, NaN, NaN, NaN); a.panel.mesh.position.set(NaN, 0, 0); await window.next(30); });
+  m = await model(); expect(m.finite).toBe(true); expect(m.zoom).toBe(1); expect(m.fixed).toBeGreaterThan(0);
+  let l = await layout(page); expect(l.stage.dist).toBeLessThan(0.9); expect(l.stage.ahead).toBeGreaterThan(0.95); expect(l.panel.dist).toBeLessThan(0.95); expect(l.visible).toEqual([true, true, true]);
+  // The headset comes off while something is held, is carried across the room, and goes back on: nothing stays held, and the model comes to the viewer.
+  await page.evaluate(async () => {
+    const a = window.nodalxr, d = window.xrDevice; d.primaryInputMode = 'controller'; await window.next(20);
+    const c = d.controllers.right; c.position.set(0.3, 1.2, 0.55); await window.aim('right', window.knobWorld()); c.updateButtonValue('trigger', 1); await window.next(6);
+    a.awayAndBack(false); await window.next(4);
+  });
+  expect(await page.evaluate(() => window.nodalxr.input.xr.every(s => !s.p.target))).toBe(true);
+  await page.evaluate(async () => { const a = window.nodalxr, d = window.xrDevice; d.controllers.right.updateButtonValue('trigger', 0); d.position.set(3.5, 1.5, 3.0); d.quaternion.set(0, Math.sin(-0.6), 0, Math.cos(-0.6)); await window.next(10); a.awayAndBack(true); await window.next(60); });
+  await page.waitForTimeout(700); await frames(page, 40);
+  l = await layout(page); expect(l.stage.dist).toBeLessThan(0.9); expect(l.stage.ahead).toBeGreaterThan(0.95); expect(l.panel.dist).toBeLessThan(0.95);
+  // "Bring model here" also puts the model back to its normal size.
+  await page.evaluate(async () => { const a = window.nodalxr; a.state.zoom = 0.45; a.bringHere(); await window.next(30); });
+  m = await model(); expect(m.zoom).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+test('see-through structure, Reset scene, and the four parts of the menu', async ({ page }) => {
+  const errors = await start(page, { room: null, kind: 'vr' });
+  await page.waitForFunction(() => !window.nodalxr.seat); await frames(page, 20);
+  const heads = await page.evaluate(() => window.nodalxr.panel.items.filter(i => i.kind === 'heading').map(i => i.text));
+  expect(heads).toEqual(['1 · Scene', '2 · Load and deflection', '3 · Model', '4 · Panels and help']);
+  const solid = () => page.evaluate(() => { const out = []; window.nodalxr.model.traverse(o => { if (o.isMesh && o.material?.userData?.structure) out.push([o.material.opacity, o.material.transparent, o.material.depthWrite]); }); return out; });
+  let s = await solid(); expect(s.length).toBeGreaterThan(0); for (const q of s) expect(q).toEqual([1, false, true]);
+  await page.evaluate(async () => { const a = window.nodalxr; a.panel.items.find(i => i.kind === 'chips' && i.list.some(c => c.label === 'See-through')).list[0].set(true); await window.next(4); });
+  s = await solid(); for (const q of s) { expect(q[0]).toBeLessThan(0.35); expect(q[1]).toBe(true); }
+  // It stays on in another scene (new members, and the steel shapes), and can be switched off again.
+  await page.evaluate(async () => { const a = window.nodalxr; a.setScene('shapes'); await window.next(40); });
+  s = await solid(); expect(s.length).toBeGreaterThan(0); for (const q of s) expect(q[0]).toBeLessThan(0.35);
+  await page.evaluate(async () => { const a = window.nodalxr; a.setGlass(false); a.setScene('load'); await window.next(6); });
+  s = await solid(); for (const q of s) expect(q).toEqual([1, false, true]);
+  // Reset scene: the load and the options of the scene go back to where they started.
+  const load0 = await page.evaluate(() => ({ ...window.nodalxr.current.state.load }));
+  await page.evaluate(async () => { const a = window.nodalxr; a.current.setLoad(0, 0.8, 35); a.state.zoom = 1.7; await window.next(4); a.panel.items.find(i => i.kind === 'buttons' && i.list.some(b => b.label === 'Reset scene')).list[1].onClick(); await window.next(10); });
+  expect(await page.evaluate(() => ({ ...window.nodalxr.current.state.load }))).toEqual(load0); expect(await page.evaluate(() => window.nodalxr.state.zoom)).toBe(1);
+  expect(errors).toEqual([]);
+});
+
 test('first-time help: every control says what it does, and the guide matches what is in the hands', async ({ page }) => {
   const errors = await start(page);
   await page.waitForFunction(() => !window.nodalxr.state.placing); await frames(page, 30);
@@ -227,7 +285,7 @@ test('first-time help: every control says what it does, and the guide matches wh
   // "Got it" hides the guide; the button on the panel brings it back.
   await page.evaluate(async () => { const a = window.nodalxr; a.tips.items.find(i => i.kind === 'button').onClick(); await window.next(3); });
   expect((await guide()).visible).toBe(false);
-  await page.evaluate(async () => { const a = window.nodalxr; a.panel.items.find(i => i.kind === 'buttons' && i.list.some(b => b.label === 'How to use it')).list[1].onClick(); await window.next(3); });
+  await page.evaluate(async () => { const a = window.nodalxr; a.panel.items.find(i => i.kind === 'toggle' && /Guide/.test(i.label)).set(true); await window.next(3); });
   expect((await guide()).visible).toBe(true);
   expect(errors).toEqual([]);
 });

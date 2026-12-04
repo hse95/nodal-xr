@@ -66,12 +66,24 @@ in front of you at a height that suits you, standing or sitting.
 
 ### The options panel
 
-The panel is in three numbered parts: **1 · Choose a scene**, **2 ·** the controls of that scene, and **3 · View**
-(Tabletop or Life-size, Bring model here, How to use it, Photo mode, About). Point at any control and the bar at the
-bottom of the panel says what it does.
+The panel has four numbered parts:
+
+1. **Scene**: the four scenes.
+2. **The scene's own controls** (loads, what to show, which beam).
+3. **Model**: Tabletop or Life-size; **See-through** (the members turn to glass, so what is behind them stays
+   visible); **Photo mode**; **Bring model here**; **Reset scene**; and, in passthrough, **Find my table**.
+4. **Panels and help**: the guide card on or off, **Bring panels here**, About.
+
+Point at any control and the bar at the bottom of the panel says what it does.
 
 The **How to use it** card shows the basic moves for what you are holding (hands or controllers) and five things to
 try in the current scene. Handles that can be grabbed pulse until you have grabbed them once.
+
+### Taking the headset off
+
+The session keeps running when the headset is taken off and put back on. Anything that was held is let go, hands at
+the headset are not read as a gesture, and if the tabletop model is no longer near you it comes to you. **Bring model
+here** always works: it also puts the model back to its normal size.
 
 ### Controls
 
@@ -106,6 +118,9 @@ real headset, check:
 - **The model shows at once.** Start on my table: the model is in front of you within a second, and on the table
   if the room is scanned. Walk around it. It should stay put.
 - **Sharpness.** At arm's length and from one meter, the numbers and the panel text should be easy to read.
+- **Headset off and on.** Take the headset off for ten seconds and put it back on. The model should be where it was,
+  or in front of you. Press Bring model here: it should come to you.
+- **Diagrams.** The shear and moment diagrams should be easy to see against your room, light or dark.
 - **Finding the model.** Turn your back to the model and wait. A line should say where it is. Press A or X (or
   Bring model here): the model should come to you.
 - **Options in reach.** Walk two steps away and turn around. The two cards should follow within a few seconds.

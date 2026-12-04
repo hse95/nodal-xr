@@ -67,7 +67,7 @@ export default {
       maxM.anchorSide = Math.abs(vm.n.x) > 0.5 ? (vm.n.x * Math.sign(ex.M.value || 1) > 0 ? 'left' : 'right') : 'center';
       const vd = views[ex.D.member], below = vd.n.y > 0.5;
       // Under a beam there is little room above the table: the value stands in front of the beam, at the point of largest deflection.
-      if (below) maxD.set(`$δ_{max}$ = ${fmt(ex.D.value)} in`).at(ctx.root, ex.D.x, -SEAT + 0.05, 0.9, 0, 0.55);
+      if (below) maxD.set(`$δ_{max}$ = ${fmt(ex.D.value)} in`).at(ctx.root, ex.D.x, -SEAT + 0.05, 1.7, 0, 0.55);
       else maxD.set(`$δ_{max}$ = ${fmt(ex.D.value)} in`).at(ctx.root, ex.D.x + ex.D.dx * k - vd.n.x * 1.2, ex.D.y + ex.D.dy * k - vd.n.y * 1.2, 0, 0, 0);
       maxD.anchorSide = below ? 'center' : vd.n.x > 0 ? 'left' : 'right';
       for (const t of tags) t.l.visible = S.show[t.key === 'V' ? 'shear' : 'moment'];
